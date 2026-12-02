@@ -1,0 +1,308 @@
+{
+  "version": 1,
+  "name": "pig-slate-dogfood",
+  "agent": "pig-slate",
+  "binary": "pig-slate",
+  "protocol": "openai",
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "apiKey": "porter-test-key",
+    "reasoning": false,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "dropIn": [
+    {
+      "id": "slate-config-readonly-and-malformed-nonfatal",
+      "description": "Reads ~/.pi/agent/pi-slate.json cleanly and stays non-fatal + byte-identical when pi-slate.json is malformed.",
+      "upstreamFiles": {
+        ".pi/agent/pi-slate.json": "{malformed json"
+      },
+      "workspaceFiles": {
+        "hello.txt": "slate drop-in ok\n"
+      },
+      "prompt": "Read hello.txt and reply with its contents.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_read_1",
+              "name": "read",
+              "arguments": {
+                "path": "hello.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "slate drop-in ok"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stdoutContains": [
+          "slate drop-in ok"
+        ],
+        "requireZeroExternalNet": true,
+        "requireZeroLeakedPIDs": true,
+        "preserveUpstreamFiles": true
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "slate-core-tools-and-callout-turn",
+      "description": "Verifies fused pig-slate executes read/edit cleanly with 0 network egress and 0 leaked PIDs.",
+      "workspaceFiles": {
+        "note.txt": "alpha\nbeta\n"
+      },
+      "prompt": "Edit note.txt replacing beta with gamma, then read it back.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_edit_1",
+              "name": "edit",
+              "arguments": {
+                "path": "note.txt",
+                "oldText": "beta",
+                "newText": "gamma"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_read_2",
+              "name": "read",
+              "arguments": {
+                "path": "note.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "> [!NOTE]\n> Updated note.txt to gamma."
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stdoutContains": [
+          "Updated note.txt to gamma"
+        ],
+        "fileContains": {
+          "note.txt": [
+            "alpha",
+            "gamma"
+          ]
+        },
+        "requireZeroExternalNet": true,
+        "requireZeroLeakedPIDs": true
+      }
+    }
+  ],
+  "ptySuites": [
+    {
+      "id": "slate-native-split-sidebar-menus-hints-and-resize-pty",
+      "description": "Launches fused pig-slate in a live 120x36 PTY: proves live sidebar model/CONTEXT/CACHE telemetry, typing /sl renders live slash-command autocomplete hints, opening /theme renders interactive 2-column theme picker and responds to Down+Esc, /slate opens interactive menu and responds to Down+Esc, resizing to 80x24 auto-collapses sidebar, and /exit exits cleanly with 0 leaks.",
+      "cols": 120,
+      "rows": 36,
+      "extraArgs": [
+        "--offline"
+      ],
+      "expectExitCode": 0,
+      "steps": [
+        {
+          "name": "startup-split-sidebar-with-live-model-and-truecolor",
+          "action": "wait_settle",
+          "ms": 5000,
+          "settleQuietMs": 450,
+          "minWaitMs": 800,
+          "waitFor": [
+            "CONTEXT",
+            "CACHE",
+            "porter-1"
+          ],
+          "contains": [
+            "CONTEXT",
+            "CACHE",
+            "porter-1",
+            "┌",
+            "└"
+          ],
+          "requireTrueColor": true,
+          "minSGRCount": 8,
+          "requireAlive": true
+        },
+        {
+          "name": "type-slash-sl-for-command-hints",
+          "action": "type",
+          "text": "/sl"
+        },
+        {
+          "name": "assert-slash-command-autocomplete-hints-visible",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 300,
+          "minWaitMs": 250,
+          "waitFor": [
+            "slate"
+          ],
+          "contains": [
+            "slate",
+            "Diagnostics"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "dismiss-autocomplete-and-clear",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "backspace-draft",
+          "action": "key",
+          "text": "Backspace",
+          "repeat": 3
+        },
+        {
+          "name": "open-interactive-theme-menu",
+          "action": "type",
+          "text": "/theme"
+        },
+        {
+          "name": "submit-theme-command",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "assert-theme-picker-overlay-visible",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 300,
+          "minWaitMs": 250,
+          "waitFor": [
+            "Theme ·"
+          ],
+          "contains": [
+            "Theme ·",
+            "Latte",
+            "Tokyo Night"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "navigate-down-in-theme-menu",
+          "action": "key",
+          "text": "Down"
+        },
+        {
+          "name": "assert-live-preview-in-theme-menu",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 250,
+          "minWaitMs": 150,
+          "contains": [
+            "Catppuccin Latte"
+          ],
+          "notContains": [
+            "Theme not found"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "close-theme-menu",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "assert-theme-menu-closed",
+          "action": "wait_settle",
+          "ms": 2000,
+          "settleQuietMs": 300,
+          "minWaitMs": 200,
+          "notContains": [
+            "Theme ·"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "open-interactive-slate-menu",
+          "action": "type",
+          "text": "/slate"
+        },
+        {
+          "name": "submit-slate-menu",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "assert-slate-selector-menu-visible",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 300,
+          "minWaitMs": 250,
+          "waitFor": [
+            "Surfaces"
+          ],
+          "contains": [
+            "Slate",
+            "Surfaces",
+            "Density",
+            "Sidebar width"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "navigate-down-in-slate-menu",
+          "action": "key",
+          "text": "Down"
+        },
+        {
+          "name": "close-slate-menu",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "resize-to-focused-80x24",
+          "action": "resize",
+          "cols": 80,
+          "rows": 24
+        },
+        {
+          "name": "verify-focused-layout-after-resize",
+          "action": "wait_settle",
+          "ms": 2000,
+          "settleQuietMs": 300,
+          "minWaitMs": 250,
+          "contains": [
+            "┌",
+            "└"
+          ],
+          "notContains": [
+            "CONTEXT"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "type-slate-exit",
+          "action": "type",
+          "text": "/exit"
+        },
+        {
+          "name": "submit-exit",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "wait_exit",
+          "ms": 5000
+        }
+      ]
+    }
+  ]
+}
