@@ -49,8 +49,10 @@ type slateState struct {
 	mcpCount   int
 	theme      sdk.UITheme
 
-	readGrouper *ReadGrouper
-	claudeTools bool
+	readGrouper       *ReadGrouper
+	claudeTools       bool
+	themeChangeSubbed bool
+	gitBranchReq      uint64
 }
 
 func newSlateState(ext *sdk.Extension) *slateState {
@@ -403,15 +405,23 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 		s.diag.Set("transcript", "fallback", "Display-only transcript windowing requires the fused `pig-slate` frontend slot.")
 	}
 
-	_, _ = ctx.OnThemeChange(func(ctx sdk.Context, theme sdk.UITheme) {
-		s.mu.Lock()
-		s.theme = theme
-		s.mu.Unlock()
-	})
+	s.mu.Lock()
+	needThemeSub := !s.themeChangeSubbed
+	if needThemeSub {
+		s.themeChangeSubbed = true
+	}
+	s.mu.Unlock()
+	if needThemeSub {
+		_, _ = ctx.OnThemeChange(func(ctx sdk.Context, theme sdk.UITheme) {
+			s.mu.Lock()
+			s.theme = theme
+			s.mu.Unlock()
+		})
+	}
 }
 
 func (s *slateState) refreshState(ctx sdk.Context) {
-	var modelLabel, thinking, branch string
+	var modelLabel, thinking string
 	if m, err := ctx.GetModelInfo(); err == nil && m != nil {
 		s.mu.Lock()
 		md := s.cfg.ModelDisplay
@@ -420,9 +430,6 @@ func (s *slateState) refreshState(ctx sdk.Context) {
 	}
 	if th, err := ctx.GetThinkingLevel(); err == nil {
 		thinking = th
-	}
-	if res, err := ctx.ExecWithOptions("git", []string{"rev-parse", "--abbrev-ref", "HEAD"}, sdk.ExecOptions{Cwd: ctx.Cwd(), Timeout: 400}); err == nil && res != nil && res.ExitCode == 0 {
-		branch = strings.TrimSpace(res.Stdout)
 	}
 	var pct, toks, win *float64
 	if cu, err := ctx.GetContextUsage(); err == nil && cu != nil {
@@ -444,8 +451,9 @@ func (s *slateState) refreshState(ctx sdk.Context) {
 		mcpCount = len(servers)
 	}
 
+	cwd := ctx.Cwd()
 	s.mu.Lock()
-	s.cwd = ctx.Cwd()
+	s.cwd = cwd
 	s.theme = ctx.UITheme()
 	if modelLabel != "" {
 		s.modelLabel = modelLabel
@@ -453,12 +461,28 @@ func (s *slateState) refreshState(ctx sdk.Context) {
 	if thinking != "" {
 		s.thinking = thinking
 	}
-	s.gitBranch = branch
 	s.ctxPercent = pct
 	s.ctxTokens = toks
 	s.ctxWindow = win
 	s.mcpCount = mcpCount
+	s.gitBranchReq++
+	reqID := s.gitBranchReq
 	s.mu.Unlock()
+
+	// Resolve git branch asynchronously with --no-optional-locks so slow/locked repos
+	// never stall the session event loop.
+	go func() {
+		res, err := ctx.ExecWithOptions("git", []string{"--no-optional-locks", "rev-parse", "--abbrev-ref", "HEAD"}, sdk.ExecOptions{Cwd: cwd, Timeout: 400})
+		branch := ""
+		if err == nil && res != nil && res.ExitCode == 0 {
+			branch = strings.TrimSpace(res.Stdout)
+		}
+		s.mu.Lock()
+		if s.gitBranchReq == reqID {
+			s.gitBranch = branch
+		}
+		s.mu.Unlock()
+	}()
 }
 
 func (s *slateState) composerSnapshot() ComposerSnapshot {

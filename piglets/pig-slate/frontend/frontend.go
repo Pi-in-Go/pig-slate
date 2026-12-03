@@ -24,6 +24,7 @@
 package frontend
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -50,32 +51,36 @@ func Frontend() fe.Frontend {
 
 type slateFrontend struct{}
 
+var queryTerminalSizeFn = queryTerminalSize
+
 func (f *slateFrontend) Open(env fe.Env) (fe.Session, error) {
 	if env.Getenv != nil && env.Getenv("PIG_SLATE_STOCK_TUI") == "1" {
 		return nil, nil
 	}
 
+	_, isBufOut := env.Out.(*bytes.Buffer)
 	cols := env.Columns
 	rows := 30
-	if cols <= 0 {
-		if c, r, ok := queryTerminalSize(); ok {
-			if c > 0 {
+	if !isBufOut {
+		if c, r, ok := queryTerminalSizeFn(); ok {
+			if c > 0 && cols <= 0 {
 				cols = c
 			}
 			if r > 0 {
 				rows = r
 			}
 		}
-	} else if _, r, ok := queryTerminalSize(); ok && r > 0 && env.Getenv == nil {
-		rows = r
 	}
 	if cols <= 0 {
 		cols = 80
 	}
+	noColor := env.Getenv != nil && env.Getenv("NO_COLOR") != ""
 	s := &session{
 		env:        env,
 		cols:       cols,
 		rows:       rows,
+		isBufOut:   isBufOut,
+		noColor:    noColor,
 		startedAt:  time.Now(),
 		pal:        defaultPalette(),
 		mainNodes:  make([]treeNode, 0, 24),
@@ -89,13 +94,17 @@ func (f *slateFrontend) Open(env fe.Env) (fe.Session, error) {
 	s.stopResize = watchResize(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if s.closed || s.suspended {
+		if s.closed || s.suspended || s.isBufOut {
 			return
 		}
-		if c, r, ok := queryTerminalSize(); ok {
+		if c, r, ok := queryTerminalSizeFn(); ok {
 			changed := c != s.cols || r != s.rows
-			s.cols = c
-			s.rows = r
+			if c > 0 {
+				s.cols = c
+			}
+			if r > 0 {
+				s.rows = r
+			}
 			if changed && len(s.prevLines) > 0 {
 				s.prevLines = nil
 				_ = s.paintLocked()
@@ -310,6 +319,8 @@ type session struct {
 	env       fe.Env
 	cols      int
 	rows      int
+	isBufOut  bool
+	noColor   bool
 	startedAt time.Time
 	pal       palette
 	prefs     slatePrefs
@@ -332,6 +343,7 @@ type session struct {
 	// Transcript scrolling and tool-group expansion state.
 	scrollOffset       int
 	maxScroll          int
+	lastTranscriptLen  int
 	toolGroupsExpanded bool
 
 	// Fullscreen alternate-screen differential renderer state.
@@ -355,12 +367,27 @@ var (
 	_ fe.StructuredTranscriptSession = (*session)(nil)
 )
 
+func (s *session) refreshTermSizeLocked() {
+	if s.isBufOut {
+		return
+	}
+	if c, r, ok := queryTerminalSizeFn(); ok {
+		if c > 0 {
+			s.cols = c
+		}
+		if r > 0 {
+			s.rows = r
+		}
+	}
+}
+
 func (s *session) Screen() (fe.Screen, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.suspended {
 		return fe.Screen{}, false
 	}
+	s.refreshTermSizeLocked()
 	cols, rows := s.cols, s.rows
 	if cols <= 0 {
 		cols = 80
@@ -379,11 +406,19 @@ func (s *session) StructuredTranscript() fe.StructuredTranscriptOptions {
 	}
 }
 
+func (s *session) mouseEnabledLocked() bool {
+	return s.env.Getenv == nil || s.env.Getenv("PIG_SLATE_NO_MOUSE") != "1"
+}
+
 func (s *session) enterAltScreenLocked() {
 	if s.inAltScr || s.env.Out == nil {
 		return
 	}
-	_, _ = io.WriteString(s.env.Out, "\x1b[?1049h\x1b[2J\x1b[H")
+	seq := "\x1b[?1049h\x1b[?7l\x1b[2J\x1b[H"
+	if s.mouseEnabledLocked() {
+		seq += "\x1b[?1000h\x1b[?1006h"
+	}
+	_, _ = io.WriteString(s.env.Out, seq)
 	s.inAltScr = true
 }
 
@@ -391,13 +426,18 @@ func (s *session) leaveAltScreenLocked() {
 	if !s.inAltScr || s.env.Out == nil {
 		return
 	}
-	_, _ = io.WriteString(s.env.Out, "\x1b[?25h\x1b[?1049l")
+	seq := ""
+	if s.mouseEnabledLocked() {
+		seq += "\x1b[?1006l\x1b[?1000l"
+	}
+	seq += "\x1b[?7h\x1b[?25h\x1b[?1049l"
+	_, _ = io.WriteString(s.env.Out, seq)
 	s.inAltScr = false
 }
 
 func defaultSlatePrefs() slatePrefs {
 	return slatePrefs{
-		Focused:        false, // Show Slate's signature sidebar by default when viewport permits.
+		Focused:        true, // Align default with extension config.go (focused: true).
 		Progress:       "waves",
 		Density:        "comfortable",
 		FooterMode:     "standard",
@@ -558,7 +598,7 @@ func (s *session) hasModalLocked() bool {
 }
 
 func (s *session) HandleInput(data string) bool {
-	if data == "" {
+	if data == "" || tui.IsKeyRelease(data) {
 		return false
 	}
 	s.mu.Lock()
@@ -568,7 +608,7 @@ func (s *session) HandleInput(data string) bool {
 	}
 
 	// Ctrl+E: toggle expand/collapse of grouped tool calls when editor is empty.
-	if data == "\x05" || data == "\x1b[101;5u" {
+	if tui.MatchesKey(data, tui.Key.Ctrl("e")) {
 		ed, hasEd := s.findEditorLocked()
 		if !hasEd || ed.Text == "" {
 			s.toolGroupsExpanded = !s.toolGroupsExpanded
@@ -608,12 +648,12 @@ func (s *session) parseScrollInputLocked(data string) (delta int, jumpBottom boo
 		editorEmpty = false
 	}
 
-	switch data {
-	case "\x1b[5~", "\x1b[1;2A": // PgUp, Shift+Up
+	switch {
+	case tui.MatchesKey(data, tui.Key.PageUp), tui.MatchesKey(data, tui.Key.Shift(tui.Key.Up)):
 		return halfPage, false, true
-	case "\x1b[6~", "\x1b[1;2B": // PgDn, Shift+Down
+	case tui.MatchesKey(data, tui.Key.PageDown), tui.MatchesKey(data, tui.Key.Shift(tui.Key.Down)):
 		return -halfPage, false, true
-	case "\x1b[F", "\x1b[4~", "\x1bOF": // End when scrolled up & editor empty
+	case tui.MatchesKey(data, tui.Key.End):
 		if editorEmpty && s.scrollOffset > 0 {
 			return 0, true, true
 		}
@@ -661,8 +701,12 @@ func (s *session) Resume() {
 		return
 	}
 	s.suspended = false
+	s.refreshTermSizeLocked()
 	s.prevLines = nil
 	s.enterAltScreenLocked()
+	if s.working != nil {
+		s.startSpinnerLocked()
+	}
 	_ = s.paintLocked()
 }
 
@@ -689,6 +733,7 @@ func (s *session) Apply(frame fe.Frame) error {
 	if s.closed {
 		return nil
 	}
+	s.refreshTermSizeLocked()
 	if frame.Theme != nil {
 		s.pal = paletteFromTheme(frame.Theme)
 	}
@@ -728,7 +773,8 @@ func (s *session) Apply(frame fe.Frame) error {
 
 	// Preserve the last known structured Footer across capturing overlays/selectors
 	// so the live right-hand sidebar never blanks out while a menu or overlay is open.
-	s.working = nil
+	// Also preserve working timer/state when a capturing overlay hides the dock.
+	var nextWorking *fe.Working
 	for _, n := range s.dockNodes {
 		switch v := n.node.(type) {
 		case fe.Footer:
@@ -736,8 +782,20 @@ func (s *session) Apply(frame fe.Frame) error {
 			s.footer = &vc
 		case fe.Working:
 			vc := v
-			s.working = &vc
+			nextWorking = &vc
 		}
+	}
+	hasCapturingOverlay := false
+	for _, ov := range s.overlays {
+		if o, ok := ov.node.(fe.Overlay); ok && !o.NonCapturing {
+			hasCapturingOverlay = true
+			break
+		}
+	}
+	if nextWorking != nil {
+		s.working = nextWorking
+	} else if !hasCapturingOverlay {
+		s.working = nil
 	}
 
 	// Count user turns from transcript nodes.
@@ -750,7 +808,9 @@ func (s *session) Apply(frame fe.Frame) error {
 	s.turns = turns
 
 	if s.working != nil && !wasWorking {
-		s.workingStart = time.Now()
+		if s.workingStart.IsZero() {
+			s.workingStart = time.Now()
+		}
 		s.startSpinnerLocked()
 	} else if s.working == nil && wasWorking {
 		if !s.workingStart.IsZero() {
@@ -1008,7 +1068,11 @@ func (s *session) paintLocked() error {
 	}
 	painted := make([]string, rows)
 	for i, line := range next {
-		painted[i] = paintRowOnBg(line, s.pal.bg, cols)
+		if s.noColor {
+			painted[i] = paintRowOnBg(tui.StripTerminalSequences(line), "", cols)
+		} else {
+			painted[i] = paintRowOnBg(line, s.pal.bg, cols)
+		}
 	}
 
 	fullRedraw := len(s.prevLines) != rows || s.prevWidth != cols || s.prevHeight != rows || s.prevSBWidth != sbW
@@ -1089,7 +1153,7 @@ func (s *session) renderMainAndDockLocked(width, viewH int) []string {
 			transcript = append(transcript, s.renderAssistantTurnLocked(n.id, v, width)...)
 		case fe.MarkdownText:
 			if v.Role == fe.RoleUser {
-				for idx, wl := range wrapPlain(v.Text, max(4, width-2)) {
+				for idx, wl := range wrapPlain(sanitizeMultilineText(v.Text), max(4, width-2)) {
 					if idx == 0 {
 						transcript = append(transcript, fgHex(s.pal.accent)+"› "+fgHex(s.pal.text)+wl+ansiReset)
 					} else {
@@ -1102,38 +1166,54 @@ func (s *session) renderMainAndDockLocked(width, viewH int) []string {
 		case fe.Thinking:
 			transcript = append(transcript, s.renderThinkingLocked(n.id, v, width)...)
 		case fe.ToolCard:
-			j := i
-			for j+1 < len(nodes) {
-				nextTC, ok := nodes[j+1].node.(fe.ToolCard)
-				if !ok || nextTC.Expanded || nextTC.Diff != nil {
-					break
-				}
-				j++
-			}
-			if j > i && !v.Expanded && v.Diff == nil {
-				count := j - i + 1
-				if s.toolGroupsExpanded {
-					transcript = append(transcript, fgHex(s.pal.muted)+fmt.Sprintf("▾ %d tool calls (ctrl+e collapse)", count)+ansiReset)
-					for k := i; k <= j; k++ {
-						tc := nodes[k].node.(fe.ToolCard)
-						transcript = append(transcript, s.renderSingleToolCardLocked(tc, width, true)...)
-					}
-				} else {
-					transcript = append(transcript, fgHex(s.pal.muted)+fmt.Sprintf("▸ %d tool calls (ctrl+e expand)", count)+ansiReset)
-					for k := i; k <= j; k++ {
-						tc := nodes[k].node.(fe.ToolCard)
-						branch := "├"
-						if k == j {
-							branch = "└"
+			if !v.Expanded && v.Diff == nil {
+				group := []fe.ToolCard{v}
+				endIdx := i
+				for probe := i + 1; probe < len(nodes); probe++ {
+					switch pn := nodes[probe].node.(type) {
+					case fe.ToolCard:
+						if pn.Expanded || pn.Diff != nil {
+							probe = len(nodes) // stop look-ahead
+							continue
 						}
-						glyph, col := toolStatusGlyph(tc.Status, s.pal)
-						transcript = append(transcript, fgHex(s.pal.dim)+" "+branch+" "+fgHex(col)+glyph+" "+fgHex(s.pal.text)+tui.TruncateToWidth(tc.Header, max(10, width-6), "…", false)+ansiReset)
+						group = append(group, pn)
+						endIdx = probe
+					case fe.AssistantTurn:
+						if isEmptyToolOnlyAssistantTurn(pn) {
+							continue
+						}
+						probe = len(nodes)
+					case fe.MarkdownText:
+						if pn.Role == fe.RoleAssistant && strings.TrimSpace(pn.Text) == "" {
+							continue
+						}
+						probe = len(nodes)
+					default:
+						probe = len(nodes)
 					}
 				}
-				i = j
-			} else {
-				transcript = append(transcript, s.renderSingleToolCardLocked(v, width, false)...)
+				if len(group) > 1 {
+					if s.toolGroupsExpanded {
+						transcript = append(transcript, fgHex(s.pal.muted)+fmt.Sprintf("▾ %d tool calls (ctrl+e collapse)", len(group))+ansiReset)
+						for _, tc := range group {
+							transcript = append(transcript, s.renderSingleToolCardLocked(tc, width, true)...)
+						}
+					} else {
+						transcript = append(transcript, fgHex(s.pal.muted)+fmt.Sprintf("▸ %d tool calls (ctrl+e expand)", len(group))+ansiReset)
+						for k, tc := range group {
+							branch := "├"
+							if k == len(group)-1 {
+								branch = "└"
+							}
+							glyph, col := toolStatusGlyph(tc.Status, s.pal)
+							transcript = append(transcript, fgHex(s.pal.dim)+" "+branch+" "+fgHex(col)+glyph+" "+fgHex(s.pal.text)+tui.TruncateToWidth(sanitizeTerminalLine(tc.Header), max(10, width-6), "…", false)+ansiReset)
+						}
+					}
+					i = endIdx
+					continue
+				}
 			}
+			transcript = append(transcript, s.renderSingleToolCardLocked(v, width, false)...)
 		}
 	}
 
@@ -1162,11 +1242,22 @@ func (s *session) renderMainAndDockLocked(width, viewH int) []string {
 	}
 
 	// Compute scrollable transcript viewport above the bottom-docked composer.
+	// Anchor scrollOffset when new transcript lines arrive while scrolled up.
+	if s.scrollOffset > 0 && len(transcript) > s.lastTranscriptLen {
+		s.scrollOffset += len(transcript) - s.lastTranscriptLen
+	}
+	s.lastTranscriptLen = len(transcript)
+
 	transcriptBudget := viewH - len(dockLines)
 	if transcriptBudget < 0 {
 		transcriptBudget = 0
 	}
-	s.maxScroll = len(transcript) - transcriptBudget
+	showJump := s.scrollOffset > 0 && transcriptBudget >= 2
+	effectiveBudget := transcriptBudget
+	if showJump {
+		effectiveBudget = transcriptBudget - 1
+	}
+	s.maxScroll = len(transcript) - effectiveBudget
 	if s.maxScroll < 0 {
 		s.maxScroll = 0
 	}
@@ -1176,11 +1267,11 @@ func (s *session) renderMainAndDockLocked(width, viewH int) []string {
 	if s.scrollOffset < 0 {
 		s.scrollOffset = 0
 	}
-
-	showJump := s.scrollOffset > 0 && transcriptBudget >= 2
-	effectiveBudget := transcriptBudget
-	if showJump {
-		effectiveBudget = transcriptBudget - 1
+	// Re-check showJump in case scrollOffset clamped to 0.
+	if s.scrollOffset == 0 && showJump {
+		showJump = false
+		effectiveBudget = transcriptBudget
+		s.maxScroll = max(0, len(transcript)-effectiveBudget)
 	}
 
 	var visibleTranscript []string
@@ -1200,7 +1291,6 @@ func (s *session) renderMainAndDockLocked(width, viewH int) []string {
 			visibleTranscript = transcript
 		}
 	}
-
 	out := make([]string, 0, viewH)
 	out = append(out, visibleTranscript...)
 	for len(out) < effectiveBudget {
@@ -1418,8 +1508,11 @@ func (s *session) renderMarkdownBodyLocked(text string, width int) []string {
 			out = append(out, bar+bgHex(bg)+" "+ansiReset+padRightBg(hdr, bg, innerW))
 		}
 		for _, cl := range codeBuf {
-			styled := s.highlightCodeLineLocked(sanitizeTerminalLine(cl), bg)
-			out = append(out, bar+bgHex(bg)+" "+ansiReset+padRightBg(styled, bg, innerW))
+			clean := sanitizeTerminalLine(cl)
+			for _, wl := range wrapPlain(clean, innerW) {
+				styled := s.highlightCodeLineLocked(wl, bg)
+				out = append(out, bar+bgHex(bg)+" "+ansiReset+padRightBg(styled, bg, innerW))
+			}
 		}
 		codeBuf = codeBuf[:0]
 	}
@@ -1447,11 +1540,15 @@ func (s *session) renderMarkdownBodyLocked(text string, width int) []string {
 			out = append(out, "")
 			continue
 		}
-		// Pre-styled ANSI lines (e.g. callouts already decorated by pi-slate's MarkdownTransformer).
+		// Pre-styled ANSI lines (e.g. callouts already decorated by pi-slate's MarkdownTransformer):
+		// allow only safe SGR (\x1b[...m) sequences; escape all other ESC/control sequences.
 		if strings.Contains(raw, "\x1b[") {
-			out = append(out, tui.WrapTextWithAnsi(raw, width)...)
+			safe := sanitizeAllowSGR(raw)
+			out = append(out, tui.WrapTextWithAnsi(safe, width)...)
 			continue
 		}
+		raw = sanitizeTerminalLine(raw)
+		trimmed = strings.TrimSpace(raw)
 		// GitHub / Slate callouts: > [!NOTE], > [!TIP], > [!IMPORTANT], > [!WARNING], > [!CAUTION].
 		if cm := reCalloutHeader.FindStringSubmatch(trimmed); cm != nil {
 			kind := strings.ToUpper(cm[1])
@@ -1954,16 +2051,49 @@ func (s *session) renderSelectorLocked(sel fe.Selector, width int) []string {
 		title = "Select"
 	}
 	inner := max(4, width-2)
-	out := []string{borderLine(" "+fgHex(s.pal.accent)+title+ansiReset+" ", "", width, paint, "┌", "┐")}
-	if sel.Description != "" {
-		out = append(out, paint("│")+tui.TruncateToWidth(" "+fgHex(s.pal.muted)+sel.Description+ansiReset, inner, "…", true)+paint("│"))
+	out := []string{borderLine(" "+fgHex(s.pal.accent)+sanitizeTerminalLine(title)+ansiReset+" ", "", width, paint, "┌", "┐")}
+
+	if len(sel.Tabs) > 0 {
+		var tb strings.Builder
+		tb.WriteString(" ")
+		for idx, tab := range sel.Tabs {
+			if idx > 0 {
+				tb.WriteString(fgHex(s.pal.dim) + " · " + ansiReset)
+			}
+			lbl := sanitizeTerminalLine(tab.Label)
+			if tab.ID == sel.Tab {
+				tb.WriteString(bgHex(s.pal.selected) + ansiBold + fgHex(s.pal.accent) + " " + lbl + " " + ansiReset)
+			} else {
+				tb.WriteString(fgHex(s.pal.muted) + lbl + ansiReset)
+			}
+		}
+		out = append(out, paint("│")+tui.TruncateToWidth(tb.String(), inner, "…", true)+paint("│"))
 	}
+
+	if sel.Description != "" {
+		for _, wl := range wrapPlain(sanitizeMultilineText(sel.Description), max(4, inner-2)) {
+			out = append(out, paint("│")+tui.TruncateToWidth(" "+fgHex(s.pal.muted)+wl+ansiReset, inner, "…", true)+paint("│"))
+		}
+	}
+
 	if sel.Searchable {
-		qRow := " " + fgHex(s.pal.accent) + "› " + ansiReset + fgHex(s.pal.text) + sel.Query + "\x1b[7m \x1b[27m" + ansiReset
+		qRow := " " + fgHex(s.pal.accent) + "› " + ansiReset + fgHex(s.pal.text) + sanitizeTerminalLine(sel.Query) + "\x1b[7m \x1b[27m" + ansiReset
 		out = append(out, paint("│")+tui.TruncateToWidth(qRow, inner, "", true)+paint("│"))
 	}
 
-	maxVis := 14
+	if sel.Confirm != "" {
+		for _, wl := range wrapPlain(sanitizeMultilineText(sel.Confirm), max(4, inner-2)) {
+			out = append(out, paint("│")+tui.TruncateToWidth(" "+ansiBold+fgHex(s.pal.warning)+wl+ansiReset, inner, "…", true)+paint("│"))
+		}
+		out = append(out, paint("│")+tui.TruncateToWidth(" "+fgHex(s.pal.dim)+"Enter yes · Esc no"+ansiReset, inner, "…", true)+paint("│"))
+	}
+
+	if sel.Loading {
+		loadRow := " " + fgHex(s.pal.accent) + "⠋ " + fgHex(s.pal.muted) + "Loading…" + ansiReset
+		out = append(out, paint("│")+tui.TruncateToWidth(loadRow, inner, "…", true)+paint("│"))
+	}
+
+	maxVis := max(4, min(14, s.rows-len(out)-5))
 	selIdx := 0
 	for i, it := range sel.Items {
 		if it.ID == sel.Selected {
@@ -1977,6 +2107,10 @@ func (s *session) renderSelectorLocked(sel fe.Selector, width int) []string {
 	}
 	end := min(len(sel.Items), start+maxVis)
 
+	if start > 0 {
+		upHint := fmt.Sprintf("  ↑ %d more", start)
+		out = append(out, paint("│")+tui.TruncateToWidth(fgHex(s.pal.dim)+upHint+ansiReset, inner, "…", true)+paint("│"))
+	}
 	for i := start; i < end; i++ {
 		it := sel.Items[i]
 		active := it.ID == sel.Selected
@@ -1989,9 +2123,9 @@ func (s *session) renderSelectorLocked(sel fe.Selector, width int) []string {
 		if active {
 			prefix = "› "
 		}
-		label := indent + prefix + mark + it.Label
+		label := indent + prefix + mark + sanitizeTerminalLine(it.Label)
 		if it.Detail != "" {
-			label += "  " + it.Detail
+			label += "  " + sanitizeTerminalLine(it.Detail)
 		}
 		var row string
 		if active {
@@ -2001,9 +2135,22 @@ func (s *session) renderSelectorLocked(sel fe.Selector, width int) []string {
 		}
 		out = append(out, paint("│")+row+paint("│"))
 	}
-	hint := fmt.Sprintf(" ↑↓ navigate · Enter select · Esc cancel (%d/%d) ", selIdx+1, max(1, len(sel.Items)))
+	if end < len(sel.Items) {
+		dnHint := fmt.Sprintf("  ↓ %d more", len(sel.Items)-end)
+		out = append(out, paint("│")+tui.TruncateToWidth(fgHex(s.pal.dim)+dnHint+ansiReset, inner, "…", true)+paint("│"))
+	}
 	if sel.Status != "" {
-		hint = " " + sel.Status + " "
+		out = append(out, paint("│")+tui.TruncateToWidth(" "+fgHex(s.pal.muted)+sanitizeTerminalLine(sel.Status)+ansiReset, inner, "…", true)+paint("│"))
+	}
+
+	var hint string
+	switch {
+	case sel.Confirm != "":
+		hint = " Enter confirm · Esc cancel "
+	case len(sel.Tabs) > 0:
+		hint = fmt.Sprintf(" Tab switch · ↑↓ navigate · Enter select · Esc cancel (%d/%d) ", selIdx+1, max(1, len(sel.Items)))
+	default:
+		hint = fmt.Sprintf(" ↑↓ navigate · Enter select · Esc cancel (%d/%d) ", selIdx+1, max(1, len(sel.Items)))
 	}
 	out = append(out, borderLine(fgHex(s.pal.dim)+hint+ansiReset, "", width, paint, "└", "┘"))
 	return out
@@ -2014,10 +2161,10 @@ func (s *session) renderSettingsLocked(st fe.Settings, width int) []string {
 	inner := max(4, width-2)
 	out := []string{borderLine(" "+fgHex(s.pal.accent)+"Settings"+ansiReset+" ", "", width, paint, "┌", "┐")}
 	if st.Searchable {
-		qRow := " " + fgHex(s.pal.accent) + "› " + ansiReset + fgHex(s.pal.text) + st.Query + "\x1b[7m \x1b[27m" + ansiReset
+		qRow := " " + fgHex(s.pal.accent) + "› " + ansiReset + fgHex(s.pal.text) + sanitizeTerminalLine(st.Query) + "\x1b[7m \x1b[27m" + ansiReset
 		out = append(out, paint("│")+tui.TruncateToWidth(qRow, inner, "", true)+paint("│"))
 	}
-	maxVis := 14
+	maxVis := max(4, min(14, s.rows-len(out)-5))
 	selIdx := 0
 	for i, it := range st.Items {
 		if it.ID == st.Selected {
@@ -2030,10 +2177,14 @@ func (s *session) renderSettingsLocked(st fe.Settings, width int) []string {
 		start = max(0, min(len(st.Items)-maxVis, selIdx-maxVis/2))
 	}
 	end := min(len(st.Items), start+maxVis)
+	if start > 0 {
+		upHint := fmt.Sprintf("  ↑ %d more", start)
+		out = append(out, paint("│")+tui.TruncateToWidth(fgHex(s.pal.dim)+upHint+ansiReset, inner, "…", true)+paint("│"))
+	}
 	for i := start; i < end; i++ {
 		it := st.Items[i]
 		active := it.ID == st.Selected
-		val := it.Value
+		val := sanitizeTerminalLine(it.Value)
 		if it.Submenu {
 			val += " ›"
 		}
@@ -2041,7 +2192,7 @@ func (s *session) renderSettingsLocked(st fe.Settings, width int) []string {
 		if active {
 			prefix = "› "
 		}
-		left := prefix + it.Label
+		left := prefix + sanitizeTerminalLine(it.Label)
 		right := val + " "
 		line := pairCols(left, right, inner)
 		var row string
@@ -2052,7 +2203,12 @@ func (s *session) renderSettingsLocked(st fe.Settings, width int) []string {
 		}
 		out = append(out, paint("│")+row+paint("│"))
 	}
-	out = append(out, borderLine(fgHex(s.pal.dim)+" ↑↓ navigate · Enter cycle/open · Esc close "+ansiReset, "", width, paint, "└", "┘"))
+	if end < len(st.Items) {
+		dnHint := fmt.Sprintf("  ↓ %d more", len(st.Items)-end)
+		out = append(out, paint("│")+tui.TruncateToWidth(fgHex(s.pal.dim)+dnHint+ansiReset, inner, "…", true)+paint("│"))
+	}
+	hint := fmt.Sprintf(" ↑↓ navigate · Enter cycle/open · Esc close (%d/%d) ", selIdx+1, max(1, len(st.Items)))
+	out = append(out, borderLine(fgHex(s.pal.dim)+hint+ansiReset, "", width, paint, "└", "┘"))
 	return out
 }
 
@@ -2333,6 +2489,69 @@ func sanitizeTerminalLine(s string) string {
 		default:
 			b.WriteRune(r)
 		}
+	}
+	return b.String()
+}
+
+// isEmptyToolOnlyAssistantTurn reports whether an AssistantTurn contains no visible
+// assistant prose, thinking text, or terminal error (e.g. a tool-call-only turn).
+func isEmptyToolOnlyAssistantTurn(turn fe.AssistantTurn) bool {
+	if len(turn.TerminalError) > 0 {
+		return false
+	}
+	for _, p := range turn.Parts {
+		if p.Markdown != nil && strings.TrimSpace(p.Markdown.Text) != "" {
+			return false
+		}
+		if p.Thinking != nil && (p.Thinking.Hidden || strings.TrimSpace(p.Thinking.Text) != "") {
+			return false
+		}
+	}
+	return true
+}
+
+// sanitizeMultilineText sanitizes each line of multi-line text while preserving '\n'.
+func sanitizeMultilineText(s string) string {
+	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	for i, ln := range lines {
+		lines[i] = sanitizeTerminalLine(ln)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// sanitizeAllowSGR preserves standard SGR (\x1b[...m) styling sequences while escaping
+// all other ESC sequences (OSC, CSI cursor/erase/title, etc.) and C0/C1 control bytes.
+func sanitizeAllowSGR(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		if s[i] == '\x1b' {
+			if i+1 < len(s) && s[i+1] == '[' {
+				j := i + 2
+				for j < len(s) && ((s[j] >= '0' && s[j] <= '9') || s[j] == ';') {
+					j++
+				}
+				if j < len(s) && s[j] == 'm' {
+					b.WriteString(s[i : j+1])
+					i = j + 1
+					continue
+				}
+			}
+			b.WriteString("\\x1b")
+			i++
+			continue
+		}
+		r, sz := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == '\t':
+			b.WriteString("    ")
+		case r == '\r':
+		case r < 0x20 || (r >= 0x7f && r <= 0x9f):
+			fmt.Fprintf(&b, "\\x%02x", r)
+		default:
+			b.WriteRune(r)
+		}
+		i += sz
 	}
 	return b.String()
 }

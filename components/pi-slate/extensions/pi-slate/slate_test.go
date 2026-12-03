@@ -327,3 +327,33 @@ func TestReservedShortcutGuard(t *testing.T) {
 		}
 	}
 }
+
+func TestPatchRowsPreservesInHunkDashesPlusesAndBlankContextLines(t *testing.T) {
+	patch := strings.Join([]string{
+		"--- a/doc.md",
+		"+++ b/doc.md",
+		"@@ -1,5 +1,5 @@",
+		" title",
+		"--- old hr",
+		"+++ new hr",
+		"",
+		" footer",
+		"",
+	}, "\n")
+	rows := PatchRows(patch)
+	var sawRemoveHR, sawAddHR, sawBlankCtx bool
+	for _, r := range rows {
+		if r.Kind == "remove" && r.Text == "-- old hr" {
+			sawRemoveHR = true
+		}
+		if r.Kind == "add" && r.Text == "++ new hr" {
+			sawAddHR = true
+		}
+		if r.Kind == "context" && r.Text == "" {
+			sawBlankCtx = true
+		}
+	}
+	if !sawRemoveHR || !sawAddHR || !sawBlankCtx {
+		t.Fatalf("PatchRows dropped in-hunk lines: removeHR=%v addHR=%v blankCtx=%v rows=%+v", sawRemoveHR, sawAddHR, sawBlankCtx, rows)
+	}
+}

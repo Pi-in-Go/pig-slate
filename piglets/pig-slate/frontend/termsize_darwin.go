@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -37,17 +38,36 @@ func watchResize(onResize func()) func() {
 	signal.Notify(ch, syscall.SIGWINCH)
 	done := make(chan struct{})
 	go func() {
+		lastC, lastR, _ := queryTerminalSize()
+		ticker := time.NewTicker(200 * time.Millisecond)
+		defer ticker.Stop()
 		for {
 			select {
 			case <-done:
 				return
 			case <-ch:
-				onResize()
+				if c, r, ok := queryTerminalSize(); ok {
+					lastC, lastR = c, r
+				}
+				if onResize != nil {
+					onResize()
+				}
+			case <-ticker.C:
+				if c, r, ok := queryTerminalSize(); ok && (c != lastC || r != lastR) {
+					lastC, lastR = c, r
+					if onResize != nil {
+						onResize()
+					}
+				}
 			}
 		}
 	}()
 	return func() {
 		signal.Stop(ch)
-		close(done)
+		select {
+		case <-done:
+		default:
+			close(done)
+		}
 	}
 }

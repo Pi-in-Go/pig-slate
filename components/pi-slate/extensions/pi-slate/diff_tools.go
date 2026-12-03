@@ -63,24 +63,29 @@ func PatchRows(patch string) []DiffRow {
 	oldLine, newLine := 0, 0
 	inHunk := false
 
-	for _, line := range lines {
-		if strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ") || strings.HasPrefix(line, "Index:") || strings.HasPrefix(line, "===") {
-			continue
+	oldRem, newRem := 0, 0
+	for idx, line := range lines {
+		if !inHunk {
+			if strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ") || strings.HasPrefix(line, "Index:") || strings.HasPrefix(line, "===") {
+				continue
+			}
 		}
 		if m := reHunkHeader.FindStringSubmatch(line); m != nil {
 			oldLine, _ = strconv.Atoi(m[1])
 			newLine, _ = strconv.Atoi(m[3])
-			oldCount := m[2]
-			if oldCount == "" {
-				oldCount = "1"
+			oldCountStr := m[2]
+			if oldCountStr == "" {
+				oldCountStr = "1"
 			}
-			newCount := m[4]
-			if newCount == "" {
-				newCount = "1"
+			newCountStr := m[4]
+			if newCountStr == "" {
+				newCountStr = "1"
 			}
+			oldRem, _ = strconv.Atoi(oldCountStr)
+			newRem, _ = strconv.Atoi(newCountStr)
 			rows = append(rows, DiffRow{
 				Kind: "meta",
-				Text: fmt.Sprintf("@@ -%s,%s +%s,%s @@", m[1], oldCount, m[3], newCount),
+				Text: fmt.Sprintf("@@ -%s,%s +%s,%s @@", m[1], oldCountStr, m[3], newCountStr),
 			})
 			inHunk = true
 			continue
@@ -92,23 +97,62 @@ func PatchRows(patch string) []DiffRow {
 			rows = append(rows, DiffRow{Kind: "meta", Text: "Remaining diff omitted: 2000-line preview limit."})
 			return rows
 		}
+		// Trailing empty element from final newline after hunk completes.
 		if len(line) == 0 {
+			if oldRem == 0 && newRem == 0 {
+				inHunk = false
+				continue
+			}
+			if idx == len(lines)-1 {
+				continue
+			}
+			// Stripped-trailing-space blank context line inside an active hunk.
+			rows = append(rows, DiffRow{Kind: "context", Text: "", OldLine: oldLine, NewLine: newLine})
+			oldLine++
+			newLine++
+			if oldRem > 0 {
+				oldRem--
+			}
+			if newRem > 0 {
+				newRem--
+			}
+			if oldRem == 0 && newRem == 0 {
+				inHunk = false
+			}
 			continue
 		}
 		switch line[0] {
 		case '+':
 			rows = append(rows, DiffRow{Kind: "add", Text: DiffText(line[1:]), NewLine: newLine})
 			newLine++
+			if newRem > 0 {
+				newRem--
+			}
 		case '-':
 			rows = append(rows, DiffRow{Kind: "remove", Text: DiffText(line[1:]), OldLine: oldLine})
 			oldLine++
+			if oldRem > 0 {
+				oldRem--
+			}
 		case ' ':
 			rows = append(rows, DiffRow{Kind: "context", Text: DiffText(line[1:]), OldLine: oldLine, NewLine: newLine})
 			oldLine++
 			newLine++
+			if oldRem > 0 {
+				oldRem--
+			}
+			if newRem > 0 {
+				newRem--
+			}
 		case '\\':
 			if len(rows) > 0 && rows[len(rows)-1].Kind != "meta" {
 				rows[len(rows)-1].NoNewline = true
+			}
+		}
+		if oldRem == 0 && newRem == 0 {
+			// Allow a trailing "\ No newline at end of file" line before closing hunk.
+			if idx+1 >= len(lines) || !strings.HasPrefix(lines[idx+1], "\\") {
+				inHunk = false
 			}
 		}
 	}

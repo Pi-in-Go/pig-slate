@@ -596,3 +596,396 @@ func TestSlateFrontendSanitizesTabsAndEscapesAcrossAllSurfaces(t *testing.T) {
 		t.Fatalf("expected escaped \\x1b control byte in rendered frame:\n%s", joined)
 	}
 }
+
+// nonBufWriter wraps bytes.Buffer without being *bytes.Buffer so Open treats it as a real TTY writer.
+type nonBufWriter struct {
+	b bytes.Buffer
+}
+
+func (w *nonBufWriter) Write(p []byte) (int, error) { return w.b.Write(p) }
+
+func TestP1StartupTerminalHeightReadsRealRows(t *testing.T) {
+	orig := queryTerminalSizeFn
+	defer func() { queryTerminalSizeFn = orig }()
+	queryTerminalSizeFn = func() (int, int, bool) { return 140, 52, true }
+
+	var out nonBufWriter
+	tmpAgent := t.TempDir()
+	sess, err := Frontend().Open(fe.Env{
+		Out:     &out,
+		Columns: 120,
+		Getenv: func(k string) string {
+			if k == "PIG_CODING_AGENT_DIR" {
+				return tmpAgent
+			}
+			return ""
+		},
+	})
+	if err != nil || sess == nil {
+		t.Fatalf("Open failed: sess=%v err=%v", sess, err)
+	}
+	defer func() { _ = sess.Close() }()
+
+	scr, ok := sess.(fe.ScreenSession).Screen()
+	if !ok {
+		t.Fatalf("expected Screen() true")
+	}
+	if scr.Rows != 52 {
+		t.Fatalf("expected startup rows=52 from queryTerminalSize even when Getenv!=nil, got %d", scr.Rows)
+	}
+
+	// Dynamic resize reflected via Screen() and Apply().
+	queryTerminalSizeFn = func() (int, int, bool) { return 150, 60, true }
+	scr, ok = sess.(fe.ScreenSession).Screen()
+	if !ok || scr.Columns != 150 || scr.Rows != 60 {
+		t.Fatalf("expected refreshed Screen 150x60, got %+v ok=%v", scr, ok)
+	}
+}
+
+func TestP1SelectorConfirmTabsLoadingAndWindowing(t *testing.T) {
+	var buf bytes.Buffer
+	t.Setenv("PIG_EXT_HOST_INFO", fmt.Sprintf(`{"agentDir":%q}`, t.TempDir()))
+	sess, err := Frontend().Open(fe.Env{
+		Out:     &buf,
+		Columns: 80,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.Close() }()
+
+	s := sess.(*session)
+	s.mu.Lock()
+	s.cols = 80
+	s.rows = 24
+	s.mu.Unlock()
+
+	items := make([]fe.SelectorItem, 25)
+	for i := range items {
+		items[i] = fe.SelectorItem{
+			ID:    fmt.Sprintf("item-%02d", i),
+			Label: fmt.Sprintf("Choice %02d", i),
+		}
+	}
+	sel := fe.Selector{
+		Title:       "Sessions",
+		Description: "Pick a session to resume",
+		Searchable:  true,
+		Query:       "cho",
+		Tabs: []fe.SelectorTab{
+			{ID: "all", Label: "All"},
+			{ID: "recent", Label: "Recent"},
+		},
+		Tab:      "recent",
+		Loading:  true,
+		Confirm:  "Delete selected session?",
+		Status:   "Sorted by newest",
+		Items:    items,
+		Selected: "item-12",
+	}
+	lines := s.renderSelectorLocked(sel, 80)
+	plain := tui.StripTerminalSequences(strings.Join(lines, "\n"))
+	for _, want := range []string{
+		"Sessions",
+		"All", "Recent",
+		"Pick a session to resume",
+		"cho",
+		"Delete selected session?",
+		"Enter yes · Esc no",
+		"Loading…",
+		"Choice 12",
+		"↑ ", "↓ ", "more",
+		"Sorted by newest",
+	} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("selector missing %q:\n%s", want, plain)
+		}
+	}
+
+	// Settings windowing around selected item with ↑/↓ N more indicators.
+	settingsItems := make([]fe.Setting, 25)
+	for i := range settingsItems {
+		settingsItems[i] = fe.Setting{
+			ID:    fmt.Sprintf("set-%02d", i),
+			Label: fmt.Sprintf("Setting %02d", i),
+			Value: "on",
+		}
+	}
+	stLines := s.renderSettingsLocked(fe.Settings{
+		Searchable: true,
+		Query:      "set",
+		Items:      settingsItems,
+		Selected:   "set-12",
+	}, 80)
+	stPlain := tui.StripTerminalSequences(strings.Join(stLines, "\n"))
+	for _, want := range []string{"Setting 12", "↑ ", "↓ ", "more"} {
+		if !strings.Contains(stPlain, want) {
+			t.Errorf("settings missing %q:\n%s", want, stPlain)
+		}
+	}
+}
+
+func TestP1ToolCardGroupingAcrossSequentialToolOnlyTurns(t *testing.T) {
+	var buf bytes.Buffer
+	t.Setenv("PIG_EXT_HOST_INFO", fmt.Sprintf(`{"agentDir":%q}`, t.TempDir()))
+	sess, err := Frontend().Open(fe.Env{
+		Out:     &buf,
+		Columns: 80,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.Close() }()
+
+	s := sess.(*session)
+	s.mu.Lock()
+	s.cols = 80
+	s.rows = 30
+	s.mu.Unlock()
+
+	// Simulate sequential tool-only assistant turns separated by empty AssistantTurn nodes.
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "at1", Index: 0, Node: fe.AssistantTurn{}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "t1", Index: 1, Node: fe.ToolCard{Name: "read", Header: "read a.go", Status: fe.ToolDone}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "at2", Index: 2, Node: fe.AssistantTurn{Parts: []fe.AssistantPart{{ID: "p", Markdown: &fe.MarkdownText{Role: fe.RoleAssistant, Text: "   "}}}}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "t2", Index: 3, Node: fe.ToolCard{Name: "grep", Header: "grep foo", Status: fe.ToolDone}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "at3", Index: 4, Node: fe.AssistantTurn{}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "t3", Index: 5, Node: fe.ToolCard{Name: "read", Header: "read b.go", Status: fe.ToolDone}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "ed", Index: 0, Node: fe.Editor{Text: ""}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	plain := tui.StripTerminalSequences(strings.Join(s.buildFrameLinesLocked(), "\n"))
+	if !strings.Contains(plain, "▸ 3 tool calls") {
+		t.Fatalf("expected sequential tool-only turns to group into 3 tool calls:\n%s", plain)
+	}
+
+	// A non-empty AssistantTurn with prose must still break the group.
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "at4", Index: 6, Node: fe.AssistantTurn{
+				Parts: []fe.AssistantPart{{ID: "p4", Markdown: &fe.MarkdownText{Role: fe.RoleAssistant, Text: "Here is what I found."}}},
+			}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "t4", Index: 7, Node: fe.ToolCard{Name: "read", Header: "read c.go", Status: fe.ToolDone}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	plain2 := tui.StripTerminalSequences(strings.Join(s.buildFrameLinesLocked(), "\n"))
+	if !strings.Contains(plain2, "▸ 3 tool calls") || !strings.Contains(plain2, "Here is what I found.") || !strings.Contains(plain2, "read c.go") {
+		t.Fatalf("expected prose turn to break tool group cleanly:\n%s", plain2)
+	}
+}
+
+func TestP1MouseEnableDisableAndOptOut(t *testing.T) {
+	var buf bytes.Buffer
+	t.Setenv("PIG_EXT_HOST_INFO", fmt.Sprintf(`{"agentDir":%q}`, t.TempDir()))
+	sess, err := Frontend().Open(fe.Env{
+		Out:     &buf,
+		Columns: 80,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enterSeq := buf.String()
+	if !strings.Contains(enterSeq, "\x1b[?1000h\x1b[?1006h") || !strings.Contains(enterSeq, "\x1b[?7l") {
+		t.Fatalf("expected SGR mouse enable and ?7l on Open, got %q", enterSeq)
+	}
+
+	buf.Reset()
+	sess.Suspend()
+	suspSeq := buf.String()
+	if !strings.Contains(suspSeq, "\x1b[?1006l\x1b[?1000l") || !strings.Contains(suspSeq, "\x1b[?7h") {
+		t.Fatalf("expected SGR mouse disable and ?7h on Suspend, got %q", suspSeq)
+	}
+
+	buf.Reset()
+	sess.Resume()
+	resSeq := buf.String()
+	if !strings.Contains(resSeq, "\x1b[?1000h\x1b[?1006h") {
+		t.Fatalf("expected SGR mouse re-enable on Resume, got %q", resSeq)
+	}
+
+	buf.Reset()
+	_ = sess.Close()
+	closeSeq := buf.String()
+	if !strings.Contains(closeSeq, "\x1b[?1006l\x1b[?1000l") || !strings.Contains(closeSeq, "\x1b[?7h") {
+		t.Fatalf("expected SGR mouse disable and ?7h on Close, got %q", closeSeq)
+	}
+
+	// Opt-out via PIG_SLATE_NO_MOUSE=1.
+	var buf2 bytes.Buffer
+	sess2, err := Frontend().Open(fe.Env{
+		Out:     &buf2,
+		Columns: 80,
+		Getenv: func(k string) string {
+			if k == "PIG_SLATE_NO_MOUSE" {
+				return "1"
+			}
+			return ""
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf2.String(), "\x1b[?1000h") || strings.Contains(buf2.String(), "\x1b[?1006h") {
+		t.Fatalf("expected mouse reporting disabled under PIG_SLATE_NO_MOUSE=1, got %q", buf2.String())
+	}
+	_ = sess2.Close()
+}
+
+func TestP2KeysScrollAnchoringCodeWrapNoColorAndOverlayWorking(t *testing.T) {
+	var buf bytes.Buffer
+	t.Setenv("PIG_EXT_HOST_INFO", fmt.Sprintf(`{"agentDir":%q}`, t.TempDir()))
+	sess, err := Frontend().Open(fe.Env{
+		Out:     &buf,
+		Columns: 40,
+		Getenv: func(k string) string {
+			if k == "NO_COLOR" {
+				return "1"
+			}
+			return ""
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.Close() }()
+	s := sess.(*session)
+	if !s.prefs.Focused {
+		t.Fatalf("expected default Focused=true matching extension config.go")
+	}
+
+	// Kitty key release must be ignored.
+	if sess.HandleInput("\x1b[101;5:3u") {
+		t.Fatalf("expected Kitty key-release for Ctrl+E to be ignored")
+	}
+
+	// Code block lines longer than viewport must wrap instead of clipping.
+	longCode := "```go\nvar superLongIdentifierName = \"abcdefghijklmnopqrstuvwxyz0123456789ENDMARK\"\n```"
+	mdLines := s.renderMarkdownBodyLocked(longCode, 30)
+	mdPlain := tui.StripTerminalSequences(strings.Join(mdLines, "\n"))
+	if !strings.Contains(mdPlain, "ENDMARK") {
+		t.Fatalf("expected wrapped code block to preserve ENDMARK:\n%s", mdPlain)
+	}
+
+	// NO_COLOR must strip RGB SGR escapes from painted output.
+	s.mu.Lock()
+	s.cols = 40
+	s.rows = 12
+	s.mu.Unlock()
+	buf.Reset()
+	if err := sess.Apply(fe.Frame{
+		Theme: &fe.Theme{Name: "tokyo-night", Dark: true, Colors: map[string]string{"pageBg": "#1a1b26", "accent": "#7aa2f7"}},
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "u1", Index: 0, Node: fe.MarkdownText{Role: fe.RoleUser, Text: "hi \x1b]0;evil\x07"}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "w1", Index: 0, Node: fe.Working{Message: "Thinking"}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "ed", Index: 1, Node: fe.Editor{Text: ""}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "\x1b[48;2;") || strings.Contains(buf.String(), "\x1b[38;2;") {
+		t.Fatalf("expected NO_COLOR to omit RGB color sequences")
+	}
+	if strings.Contains(buf.String(), "\x1b]0;evil") {
+		t.Fatalf("expected OSC injection in user text to be escaped")
+	}
+
+	// Opening a capturing overlay must preserve workingStart and working state.
+	s.mu.Lock()
+	origStart := s.workingStart
+	s.mu.Unlock()
+	if origStart.IsZero() {
+		t.Fatalf("expected workingStart to be set")
+	}
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Remove, Region: fe.RegionDock, ID: "w1"},
+			{Kind: fe.Insert, Region: fe.RegionOverlay, ID: "ov1", Index: 0, Node: fe.Overlay{Lines: []string{"menu"}, Width: 10}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	if s.working == nil || !s.workingStart.Equal(origStart) {
+		s.mu.Unlock()
+		t.Fatalf("expected working state and timer preserved across capturing overlay")
+	}
+	s.mu.Unlock()
+
+	// Suspend/Resume mid-turn must restart spinner.
+	sess.Suspend()
+	sess.Resume()
+	s.mu.Lock()
+	if !s.spinRunning {
+		s.mu.Unlock()
+		t.Fatalf("expected spinner to restart on Resume while working")
+	}
+	s.mu.Unlock()
+}
+
+func TestP2ScrollMaxScrollTopLineReachableAndAnchored(t *testing.T) {
+	var buf bytes.Buffer
+	t.Setenv("PIG_EXT_HOST_INFO", fmt.Sprintf(`{"agentDir":%q}`, t.TempDir()))
+	sess, err := Frontend().Open(fe.Env{
+		Out:     &buf,
+		Columns: 80,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.Close() }()
+	s := sess.(*session)
+	s.mu.Lock()
+	s.cols = 80
+	s.rows = 12
+	s.mu.Unlock()
+
+	var ops []fe.Op
+	for i := range 20 {
+		ops = append(ops, fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionMain,
+			ID:     fmt.Sprintf("m%d", i),
+			Index:  i,
+			Node:   fe.MarkdownText{Role: fe.RoleUser, Text: fmt.Sprintf("line-%02d", i)},
+		})
+	}
+	ops = append(ops, fe.Op{Kind: fe.Insert, Region: fe.RegionDock, ID: "ed", Index: 0, Node: fe.Editor{Text: ""}})
+	if err := sess.Apply(fe.Frame{Ops: ops}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Scroll all the way to the top using PgUp repeatedly.
+	for range 10 {
+		_ = sess.HandleInput("\x1b[5~")
+	}
+	s.mu.Lock()
+	topFrame := tui.StripTerminalSequences(strings.Join(s.buildFrameLinesLocked(), "\n"))
+	s.mu.Unlock()
+	if !strings.Contains(topFrame, "line-00") {
+		t.Fatalf("expected top line line-00 to be reachable at maxScroll:\n%s", topFrame)
+	}
+
+	// Streaming a new assistant line while scrolled up must anchor the viewport (line-00 still visible).
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "a1", Index: 20, Node: fe.MarkdownText{Role: fe.RoleAssistant, Text: "streamed line"}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	anchoredFrame := tui.StripTerminalSequences(strings.Join(s.buildFrameLinesLocked(), "\n"))
+	s.mu.Unlock()
+	if !strings.Contains(anchoredFrame, "line-00") {
+		t.Fatalf("expected viewport to remain anchored on line-00 while streaming:\n%s", anchoredFrame)
+	}
+}
