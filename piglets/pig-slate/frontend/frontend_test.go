@@ -989,3 +989,80 @@ func TestP2ScrollMaxScrollTopLineReachableAndAnchored(t *testing.T) {
 		t.Fatalf("expected viewport to remain anchored on line-00 while streaming:\n%s", anchoredFrame)
 	}
 }
+
+func TestOverlayWidthFromRenderedLinesCapturingComposerAndNarrowBorderLine(t *testing.T) {
+	var buf bytes.Buffer
+	t.Setenv("PIG_EXT_HOST_INFO", fmt.Sprintf(`{"agentDir":%q}`, t.TempDir()))
+	sess, err := Frontend().Open(fe.Env{
+		Out:     &buf,
+		Columns: 120,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.Close() }()
+	s := sess.(*session)
+	s.mu.Lock()
+	s.cols = 120
+	s.rows = 36
+	s.prefs.Focused = false
+	s.prefs.OwnsSidebar = true
+	s.mu.Unlock()
+
+	// Normal frame with Editor + Footer so lastEditor & footer are cached.
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Text: "my draft", Sendable: true}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "footer", Index: 1, Node: fe.Footer{Cwd: "~/demo", Model: "claude-sonnet-4"}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Capturing overlay with narrower o.Width (20) than actual rendered lines (30),
+	// while host replaces editor+footer with raw 4-line stock footer fe.Lines.
+	ovTop := "┌─ Theme · Mocha ────────────┐"
+	ovMid := "│ › Lavender                 │"
+	ovBot := "└────────────────────────────┘"
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Remove, Region: fe.RegionDock, ID: "editor"},
+			{Kind: fe.Remove, Region: fe.RegionDock, ID: "footer"},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "dock", Index: 0, Node: fe.Lines{
+				Lines: []string{"STOCK_FOOTER_LINE_1", "STOCK_FOOTER_LINE_2", "STOCK_FOOTER_LINE_3", "STOCK_FOOTER_LINE_4"},
+			}},
+			{Kind: fe.Insert, Region: fe.RegionOverlay, ID: "ov.1", Index: 0, Node: fe.Overlay{
+				Lines:  []string{ovTop, ovMid, ovBot},
+				Width:  20, // narrower than 30-col rendered lines
+				Anchor: "center",
+			}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	s.mu.Lock()
+	frame := tui.StripTerminalSequences(strings.Join(s.buildFrameLinesLocked(), "\n"))
+	s.mu.Unlock()
+	if !strings.Contains(frame, ovTop) || !strings.Contains(frame, ovBot) {
+		t.Fatalf("expected full overlay box borders preserved even when o.Width < actual width:\n%s", frame)
+	}
+	if strings.Contains(frame, "STOCK_FOOTER_LINE_1") {
+		t.Fatalf("stock 4-line footer leaked while capturing overlay was open:\n%s", frame)
+	}
+	if !strings.Contains(frame, "my draft") {
+		t.Fatalf("expected cached Slate bordered composer to remain rendered during capturing overlay:\n%s", frame)
+	}
+
+	// borderLine at narrow width (18 cols) must preserve closing ┐/┘ without overflowing.
+	paint := func(str string) string { return str }
+	got := borderLine(" very-long-project-name ", " right-meta ", 18, paint, "┌", "┐")
+	if tui.VisibleWidth(got) != 18 || !strings.HasPrefix(got, "┌") || !strings.HasSuffix(got, "┐") {
+		t.Fatalf("borderLine(18) broken: width=%d got=%q", tui.VisibleWidth(got), got)
+	}
+	gotBot := borderLine(" very-long-project-name ", " right-meta ", 18, paint, "└", "┘")
+	if tui.VisibleWidth(gotBot) != 18 || !strings.HasPrefix(gotBot, "└") || !strings.HasSuffix(gotBot, "┘") {
+		t.Fatalf("borderLine bottom(18) broken: width=%d got=%q", tui.VisibleWidth(gotBot), gotBot)
+	}
+}

@@ -331,6 +331,7 @@ type session struct {
 	dockNodes []treeNode
 	overlays  []treeNode
 
+	lastEditor   *fe.Editor
 	footer       *fe.Footer
 	working      *fe.Working
 	workingStart time.Time
@@ -777,6 +778,9 @@ func (s *session) Apply(frame fe.Frame) error {
 	var nextWorking *fe.Working
 	for _, n := range s.dockNodes {
 		switch v := n.node.(type) {
+		case fe.Editor:
+			vc := v
+			s.lastEditor = &vc
 		case fe.Footer:
 			vc := v
 			s.footer = &vc
@@ -787,7 +791,7 @@ func (s *session) Apply(frame fe.Frame) error {
 	}
 	hasCapturingOverlay := false
 	for _, ov := range s.overlays {
-		if o, ok := ov.node.(fe.Overlay); ok && !o.NonCapturing {
+		if o, ok := ov.node.(fe.Overlay); ok && !o.NonCapturing && !o.Fullscreen {
 			hasCapturingOverlay = true
 			break
 		}
@@ -994,13 +998,16 @@ func (s *session) buildFrameLinesLocked() []string {
 			continue
 		}
 		ovH := min(len(o.Lines), viewH)
-		ovW := o.Width
-		if ovW <= 0 {
-			for _, ln := range o.Lines {
-				if w := tui.VisibleWidth(ln); w > ovW {
-					ovW = w
-				}
+		// Compute visible overlay width from actual rendered lines so a narrower
+		// o.Width hint never clips the right border (┐/│/┘) or corrupts the sidebar.
+		ovW := 0
+		for _, ln := range o.Lines[:ovH] {
+			if w := tui.VisibleWidth(ln); w > ovW {
+				ovW = w
 			}
+		}
+		if ovW <= 0 {
+			ovW = o.Width
 		}
 		ovW = min(ovW, cols)
 		startRow := max(0, (viewH-ovH)/2)
@@ -1225,10 +1232,30 @@ func (s *session) renderMainAndDockLocked(width, viewH int) []string {
 
 	// Render dock in exact order: above-editor lines, editor/selector/settings,
 	// and dock.below (slash-command / @-file autocomplete popup + widgets).
+	// When a capturing overlay replaces the editor with raw host dock lines (stock
+	// 4-line footer), render Slate's cached bordered composer instead.
+	hasEditor := false
+	for _, n := range s.dockNodes {
+		if _, ok := n.node.(fe.Editor); ok {
+			hasEditor = true
+			break
+		}
+	}
+	capturingOverlay := false
+	for _, ov := range s.overlays {
+		if o, ok := ov.node.(fe.Overlay); ok && !o.NonCapturing && !o.Fullscreen {
+			capturingOverlay = true
+			break
+		}
+	}
+	suppressStockDock := !hasEditor && capturingOverlay && s.lastEditor != nil
 	var dockLines []string
 	for _, n := range s.dockNodes {
 		switch v := n.node.(type) {
 		case fe.Lines:
+			if suppressStockDock {
+				continue
+			}
 			if len(v.Lines) > 0 {
 				dockLines = append(dockLines, v.Lines...)
 			}
@@ -1239,6 +1266,9 @@ func (s *session) renderMainAndDockLocked(width, viewH int) []string {
 		case fe.Settings:
 			dockLines = append(dockLines, s.renderSettingsLocked(v, width)...)
 		}
+	}
+	if suppressStockDock {
+		dockLines = append(dockLines, s.renderEditorLocked(*s.lastEditor, width)...)
 	}
 
 	// Compute scrollable transcript viewport above the bottom-docked composer.
@@ -2381,12 +2411,34 @@ func pairCols(left, right string, width int) string {
 }
 
 func borderLine(left, right string, width int, paint func(string) string, open, close string) string {
-	if width <= 2 {
+	if width <= 0 {
+		return ""
+	}
+	if width == 1 {
+		return paint(open)
+	}
+	if width == 2 {
 		return paint(open + close)
 	}
+	avail := width - 2
 	lw := tui.VisibleWidth(left)
 	rw := tui.VisibleWidth(right)
-	fill := max(1, width-2-lw-rw)
+	if lw+rw > avail {
+		// Prioritize preserving left label up to avail, then right if space remains,
+		// always leaving room for closing border glyph.
+		if lw >= avail {
+			left = tui.TruncateToWidth(left, avail, "", false)
+			right = ""
+		} else {
+			right = tui.TruncateToWidth(right, avail-lw, "", false)
+		}
+		lw = tui.VisibleWidth(left)
+		rw = tui.VisibleWidth(right)
+	}
+	fill := avail - lw - rw
+	if fill < 0 {
+		fill = 0
+	}
 	return paint(open) + left + paint(strings.Repeat("─", fill)) + right + paint(close)
 }
 

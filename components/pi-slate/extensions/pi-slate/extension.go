@@ -942,7 +942,7 @@ func (s *slateState) handleSlateCommand(ctx sdk.Context, args string) error {
 		s.mu.Unlock()
 		report := s.diag.Report("1.6.0", sel)
 		insp := NewTextInspector("Slate diagnostics", report, func() sdk.UITheme { return ctx.UITheme() })
-		if _, err := ctx.Custom(insp, sdk.RemoteOverlayOptions{Title: "Slate diagnostics", Overlay: true}); err != nil {
+		if _, err := ctx.Custom(insp, sdk.RemoteOverlayOptions{Overlay: true, OverlayOptions: &sdk.OverlayOptions{Anchor: "center"}}); err != nil {
 			ctx.Notify(report, "info")
 		}
 	case "surfaces":
