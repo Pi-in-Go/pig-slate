@@ -1,6 +1,7 @@
 package pislate
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -9,9 +10,13 @@ import (
 	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
 )
 
+func noColorEnabled() bool {
+	return os.Getenv("NO_COLOR") != ""
+}
+
 // PaintLogo renders the monochrome white Pi header logo mark.
 func PaintLogo(text string, truecolor bool) string {
-	if text == "" {
+	if text == "" || noColorEnabled() {
 		return text
 	}
 	if truecolor {
@@ -55,6 +60,7 @@ func itoa(n int) string {
 }
 
 func PiLogoLines(truecolor bool) (string, string) {
+	noColor := noColorEnabled()
 	var rows [2]string
 	for row := 0; row < 4; row += 2 {
 		var b strings.Builder
@@ -66,14 +72,30 @@ func PiLogoLines(truecolor bool) (string, string) {
 				b.WriteByte(' ')
 			case top != "" && bot != "":
 				if top == bot {
-					b.WriteString(rgbFG(markRGB[top]) + "█\x1b[0m")
+					if noColor {
+						b.WriteString("█")
+					} else {
+						b.WriteString(rgbFG(markRGB[top]) + "█\x1b[0m")
+					}
 				} else {
-					b.WriteString(rgbFG(markRGB[top]) + rgbBG(markRGB[bot]) + "▀\x1b[0m")
+					if noColor {
+						b.WriteString("▀")
+					} else {
+						b.WriteString(rgbFG(markRGB[top]) + rgbBG(markRGB[bot]) + "▀\x1b[0m")
+					}
 				}
 			case top != "":
-				b.WriteString(rgbFG(markRGB[top]) + "▀\x1b[0m")
+				if noColor {
+					b.WriteString("▀")
+				} else {
+					b.WriteString(rgbFG(markRGB[top]) + "▀\x1b[0m")
+				}
 			default:
-				b.WriteString(rgbFG(markRGB[bot]) + "▄\x1b[0m")
+				if noColor {
+					b.WriteString("▄")
+				} else {
+					b.WriteString(rgbFG(markRGB[bot]) + "▄\x1b[0m")
+				}
 			}
 		}
 		rows[row/2] = b.String()
@@ -105,6 +127,9 @@ func PiMinimalLogoLines(truecolor bool) (string, string) {
 }
 
 func PiWordmark() string {
+	if noColorEnabled() {
+		return "Pi"
+	}
 	return rgbFG(markRGB["coral"]) + "P\x1b[0m" + rgbFG(markRGB["yellow"]) + "i\x1b[0m"
 }
 

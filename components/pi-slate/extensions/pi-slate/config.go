@@ -369,7 +369,18 @@ func SaveConfigPatch(configPath string, patch map[string]any) (SlateConfig, stri
 		merged["composerMetadata"] = val
 		merged["footer"] = val
 	}
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
+	targetPath := configPath
+	if resolved, err := filepath.EvalSymlinks(configPath); err == nil {
+		targetPath = resolved
+	}
+	mode := os.FileMode(0o600)
+	if info, err := os.Stat(targetPath); err == nil {
+		if perm := info.Mode().Perm(); perm != 0 {
+			mode = perm
+		}
+	}
+	targetDir := filepath.Dir(targetPath)
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return latest.Config, "", err
 	}
 	rawJSON, err := json.MarshalIndent(merged, "", "  ")
@@ -377,12 +388,33 @@ func SaveConfigPatch(configPath string, patch map[string]any) (SlateConfig, stri
 		return latest.Config, "", err
 	}
 	rawJSON = append(rawJSON, '\n')
-	tmp := fmt.Sprintf("%s.%d.tmp", configPath, os.Getpid())
-	if err := os.WriteFile(tmp, rawJSON, 0o644); err != nil {
+	tmpFile, err := os.CreateTemp(targetDir, ".pi-slate-*.tmp")
+	if err != nil {
 		return latest.Config, "", err
 	}
-	if err := os.Rename(tmp, configPath); err != nil {
-		_ = os.Remove(tmp)
+	tmp := tmpFile.Name()
+	cleanupTmp := func() { _ = os.Remove(tmp) }
+	if _, err := tmpFile.Write(rawJSON); err != nil {
+		_ = tmpFile.Close()
+		cleanupTmp()
+		return latest.Config, "", err
+	}
+	if err := tmpFile.Chmod(mode); err != nil {
+		_ = tmpFile.Close()
+		cleanupTmp()
+		return latest.Config, "", err
+	}
+	if err := tmpFile.Sync(); err != nil {
+		_ = tmpFile.Close()
+		cleanupTmp()
+		return latest.Config, "", err
+	}
+	if err := tmpFile.Close(); err != nil {
+		cleanupTmp()
+		return latest.Config, "", err
+	}
+	if err := os.Rename(tmp, targetPath); err != nil {
+		cleanupTmp()
 		return latest.Config, "", err
 	}
 	s := string(rawJSON)

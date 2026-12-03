@@ -84,6 +84,35 @@ func TestSaveConfigPatchAtomicAndPreservesUnknownKeys(t *testing.T) {
 	}
 }
 
+func TestSaveConfigPatchPreservesModeAndSymlinkTarget(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real-slate.json")
+	if err := os.WriteFile(target, []byte(`{"version":1,"surfaces":["editor"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "pi-slate.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, warn, err := SaveConfigPatch(link, map[string]any{"density": "compact"}); err != nil || warn != "" {
+		t.Fatalf("SaveConfigPatch failed: err=%v warn=%q", err, warn)
+	}
+	linfo, err := os.Lstat(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if linfo.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("expected %s to remain a symlink", link)
+	}
+	tinfo, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tinfo.Mode().Perm(); got != 0o600 {
+		t.Fatalf("expected mode 0600 preserved, got %04o", got)
+	}
+}
+
 func TestParseSlateArgsAndCompletions(t *testing.T) {
 	cases := []struct {
 		in   string
@@ -181,6 +210,20 @@ func TestRenderSlateHeaderAndCallouts(t *testing.T) {
 	}
 	if !strings.Contains(out, "> [!WARNING]") {
 		t.Fatalf("fenced callout must not be rewritten:\n%s", out)
+	}
+}
+
+func TestHeaderLogoRespectsNoColor(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	if got := PaintLogo("█", true); got != "█" {
+		t.Fatalf("PaintLogo emitted ANSI under NO_COLOR: %q", got)
+	}
+	top, bot := PiLogoLines(true)
+	if strings.Contains(top, "\x1b[") || strings.Contains(bot, "\x1b[") {
+		t.Fatalf("PiLogoLines emitted ANSI under NO_COLOR: %q / %q", top, bot)
+	}
+	if got := PiWordmark(); got != "Pi" {
+		t.Fatalf("PiWordmark emitted ANSI under NO_COLOR: %q", got)
 	}
 }
 
