@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	SlateVersion         = "0.4.2"
+	SlateVersion         = "0.4.3"
 	SurfaceConfigVersion = 1
 	SlateIssuesURL       = "https://github.com/Pi-in-Go/pig-slate/issues"
 	SlateNativeTheme     = "system"

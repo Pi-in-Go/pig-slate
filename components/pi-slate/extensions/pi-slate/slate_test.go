@@ -194,13 +194,39 @@ func TestAll63ShippedThemeFilesMatchCatalog(t *testing.T) {
 
 func TestRenderSlateHeaderAndCallouts(t *testing.T) {
 	var th sdk.UITheme
-	rows := RenderSlateHeader(80, "/Users/dev/my-project", "0.4.2", "claude-sonnet-4", "high", "minimal", th)
+	rows := RenderSlateHeader(80, "/Users/dev/my-project", SlateVersion, "claude-sonnet-4", "high", "minimal", th)
 	if len(rows) != 3 {
 		t.Fatalf("expected 3 header rows, got %d", len(rows))
 	}
+	for i, row := range rows {
+		if !strings.HasPrefix(row, " ") {
+			t.Fatalf("row %d missing 1-cell leading inset: %q", i, row)
+		}
+		if got := tui.VisibleWidth(row); got != 80 {
+			t.Fatalf("row %d visible width = %d, want 80", i, got)
+		}
+	}
+	plain0 := tui.StripTerminalSequences(rows[0])
+	prefix, _, ok := strings.Cut(plain0, "Pi Agent v"+SlateVersion)
+	if !ok || tui.VisibleWidth(prefix) != 6 {
+		t.Fatalf("expected inset header title at visible col 6, got col %d in %q", tui.VisibleWidth(prefix), plain0)
+	}
 	joined := tui.StripTerminalSequences(strings.Join(rows, "\n"))
-	if !strings.Contains(joined, "Pi Agent v0.4.2") || !strings.Contains(joined, "~/my-project") || !strings.Contains(joined, "claude-sonnet-4 · high") {
+	if !strings.Contains(joined, "Pi Agent v0.4.3") || !strings.Contains(joined, "~/my-project") || !strings.Contains(joined, "claude-sonnet-4 · high") {
 		t.Fatalf("unexpected header content:\n%s", joined)
+	}
+
+	// Narrow fallback (<12 cols) also keeps the 1-cell leading inset and exact width.
+	for _, w := range []int{1, 8, 11, 12} {
+		narrow := RenderSlateHeader(w, "/Users/dev/my-project", SlateVersion, "claude-sonnet-4", "high", "minimal", th)
+		if len(narrow) != 3 {
+			t.Fatalf("width=%d: expected 3 rows, got %d", w, len(narrow))
+		}
+		for i, row := range narrow {
+			if !strings.HasPrefix(row, " ") || tui.VisibleWidth(row) != w {
+				t.Fatalf("width=%d row %d: inset/width mismatch: len=%d row=%q", w, i, tui.VisibleWidth(row), row)
+			}
+		}
 	}
 
 	md := "> [!NOTE]\n> Important **detail** here.\n\n```md\n> [!WARNING]\n> inside fence\n```"
@@ -368,6 +394,59 @@ func TestReservedShortcutGuard(t *testing.T) {
 		if isReservedShortcut(allowed) {
 			t.Errorf("expected %q to be allowed as user shortcut", allowed)
 		}
+	}
+	// Composer-scoped actions may bind ctrl+a / ctrl+c / alt+c (pi-slate 0.4.3).
+	if isReservedShortcutForAction("copy-prompt", "ctrl+c") {
+		t.Errorf("copy-prompt should allow ctrl+c")
+	}
+	if isReservedShortcutForAction("select-all", "ctrl+a") {
+		t.Errorf("select-all should allow ctrl+a")
+	}
+	if isReservedShortcutForAction("clear-prompt", "alt+c") {
+		t.Errorf("clear-prompt should allow alt+c")
+	}
+	if !isReservedShortcutForAction("sidebar", "ctrl+c") {
+		t.Errorf("non-composer action sidebar should still reject ctrl+c")
+	}
+}
+
+func TestEffectiveComposerShortcutKeys(t *testing.T) {
+	// Defaults: clear-prompt unbound, copy-prompt & select-all have defaults.
+	if got := EffectiveShortcutKeys(nil, "clear-prompt"); len(got) != 0 {
+		t.Fatalf("expected clear-prompt unbound by default, got %v", got)
+	}
+	if got := EffectiveShortcutKeys(nil, "copy-prompt"); len(got) != 3 || got[0] != "ctrl+c" {
+		t.Fatalf("unexpected default copy-prompt keys: %v", got)
+	}
+	if got := EffectiveShortcutKeys(nil, "select-all"); len(got) != 3 || got[0] != "ctrl+a" {
+		t.Fatalf("unexpected default select-all keys: %v", got)
+	}
+	// Explicit false or "none" disables composer defaults.
+	if got := EffectiveShortcutKeys(map[string]any{"select-all": false}, "select-all"); len(got) != 0 {
+		t.Fatalf("expected select-all=false to disable defaults, got %v", got)
+	}
+	if got := EffectiveShortcutKeys(map[string]any{"copy-prompt": "none"}, "copy-prompt"); len(got) != 0 {
+		t.Fatalf("expected copy-prompt=none to disable defaults, got %v", got)
+	}
+	// Explicit binding on another action drops that chord from composer defaults.
+	got := EffectiveShortcutKeys(map[string]any{"theme": "ctrl+a"}, "select-all")
+	if len(got) != 2 || got[0] != "super+a" || got[1] != "ctrl+shift+a" {
+		t.Fatalf("expected ctrl+a removed from select-all defaults, got %v", got)
+	}
+	// Custom clear-prompt chord resolves cleanly.
+	if got := EffectiveShortcutKeys(map[string]any{"clear-prompt": "Alt+C"}, "clear-prompt"); len(got) != 1 || got[0] != "alt+c" {
+		t.Fatalf("expected clear-prompt=[alt+c], got %v", got)
+	}
+}
+
+func TestPaintSelectedContentStripsFakeCaretMarkers(t *testing.T) {
+	caret := "\x1b_pi:c\x07\x1b_pi:fc\x07T\x1b_pi:/fc\x07"
+	got := PaintSelectedContent("hello " + caret + " world")
+	if strings.Contains(got, "\x1b_pi:fc\x07") || strings.Contains(got, "\x1b_pi:/fc\x07") {
+		t.Fatalf("fake cursor markers must be stripped before reverse-video wrap: %q", got)
+	}
+	if !strings.HasPrefix(got, "\x1b[7m") || !strings.HasSuffix(got, "\x1b[27m") || !strings.Contains(got, "T world") {
+		t.Fatalf("unexpected painted selection: %q", got)
 	}
 }
 

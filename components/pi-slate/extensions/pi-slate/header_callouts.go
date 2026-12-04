@@ -138,11 +138,14 @@ func padHeaderLine(text string, width int) string {
 	return text + strings.Repeat(" ", gap)
 }
 
-// RenderSlateHeader renders the 3-row compact Pi Slate workspace header matching header.ts.
+// RenderSlateHeader renders the 3-row compact Pi Slate workspace header matching header.ts,
+// inset by one leading space so the logo stays clear of the terminal gutter.
 func RenderSlateHeader(width int, cwd, version, model, thinking, logoStyle string, theme sdk.UITheme) []string {
 	if width <= 0 {
 		return nil
 	}
+	const inset = " "
+	innerW := width - len(inset)
 	if version == "" {
 		version = "0"
 	}
@@ -163,6 +166,7 @@ func RenderSlateHeader(width int, cwd, version, model, thinking, logoStyle strin
 	modelLine := strings.Join(modelParts, " · ")
 
 	truecolor := theme.GetColorMode() != "256color"
+	var rows []string
 	if width >= 12 {
 		var top, bot string
 		if logoStyle == "original" {
@@ -171,25 +175,28 @@ func RenderSlateHeader(width int, cwd, version, model, thinking, logoStyle strin
 			top, bot = PiMinimalLogoLines(truecolor)
 		}
 		const cells = 4
-		avail := max(0, width-cells-1)
-		row1 := padHeaderLine(top+" "+tui.TruncateToWidth(theme.Fg("text", "Pi Agent v"+version), avail, "…", false), width)
+		avail := max(0, innerW-cells-1)
+		row1 := padHeaderLine(top+" "+tui.TruncateToWidth(theme.Fg("text", "Pi Agent v"+version), avail, "…", false), innerW)
 		row2Text := ""
 		if modelLine != "" {
 			row2Text = theme.Fg("muted", modelLine)
 		}
-		row2 := padHeaderLine(bot+" "+tui.TruncateToWidth(row2Text, avail, "…", false), width)
-		row3 := padHeaderLine(strings.Repeat(" ", cells+1)+tui.TruncateToWidth(theme.Fg("dim", displayPath), avail, "…", false), width)
-		return []string{row1, row2, row3}
+		row2 := padHeaderLine(bot+" "+tui.TruncateToWidth(row2Text, avail, "…", false), innerW)
+		row3 := padHeaderLine(strings.Repeat(" ", cells+1)+tui.TruncateToWidth(theme.Fg("dim", displayPath), avail, "…", false), innerW)
+		rows = []string{row1, row2, row3}
+	} else {
+		rows = []string{
+			padHeaderLine(tui.TruncateToWidth(PiWordmark()+" "+theme.Fg("text", "Agent v"+version), innerW, "…", false), innerW),
+		}
+		if modelLine != "" {
+			rows = append(rows, padHeaderLine(tui.TruncateToWidth(theme.Fg("muted", modelLine), innerW, "…", false), innerW))
+		}
+		if displayPath != "" {
+			rows = append(rows, padHeaderLine(tui.TruncateToWidth(theme.Fg("dim", displayPath), innerW, "…", false), innerW))
+		}
 	}
-
-	rows := []string{
-		padHeaderLine(tui.TruncateToWidth(PiWordmark()+" "+theme.Fg("text", "Agent v"+version), width, "…", false), width),
-	}
-	if modelLine != "" {
-		rows = append(rows, padHeaderLine(tui.TruncateToWidth(theme.Fg("muted", modelLine), width, "…", false), width))
-	}
-	if displayPath != "" {
-		rows = append(rows, padHeaderLine(tui.TruncateToWidth(theme.Fg("dim", displayPath), width, "…", false), width))
+	for i, row := range rows {
+		rows[i] = inset + row
 	}
 	return rows
 }

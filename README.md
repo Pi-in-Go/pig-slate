@@ -1,6 +1,6 @@
 # pig-slate
 
-Go port of [`pi-slate`](https://github.com/GaganSD/coding-agent-toolkit) (`v0.4.2`, MIT License, by Gagan Devagiri) packaged as a fused [PiG](https://github.com/MichaelKinsy/PiG) (`v0.9.0`) Piglet with a native D91 split-sidebar workbench frontend.
+Go port of [`pi-slate`](https://github.com/GaganSD/coding-agent-toolkit) (`v0.4.3`, MIT License, by Gagan Devagiri) packaged as a fused [PiG](https://github.com/MichaelKinsy/PiG) (`v0.9.0`) Piglet with a native D91 split-sidebar workbench frontend.
 
 ## What It Ships
 

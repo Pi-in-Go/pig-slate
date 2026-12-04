@@ -2,7 +2,7 @@
 
 | Input | Identity |
 |---|---|
-| Original | `pi-slate` 0.4.2 by Gagan Devagiri, https://github.com/GaganSD/coding-agent-toolkit (path `pi-slate`), commit `358d243e18e078334d561f71de2be03c30dc78a1` (MIT, `LICENSE`). |
+| Original | `pi-slate` 0.4.3 by Gagan Devagiri, https://github.com/GaganSD/coding-agent-toolkit (path `pi-slate`), commit `fa6f2a9f0a346a727af589d8c028fe61491eaa16` (MIT, `LICENSE`). |
 | Target | PiG `0.9.0` (upstream Pi `1.6.0`), Go `1.26`+, `github.com/MichaelKinsy/PiG/extensions/sdk v0.9.0`. |
 | Artifacts | Package `components/pi-slate` (`@pi-in-go/pigpen-pi-slate`: Go extension + 63 verbatim theme JSONs) and fused Piglet `piglets/pig-slate` (native PiG D91 `slots.frontend` split-sidebar workbench). |
 
@@ -20,7 +20,7 @@ This port splits cleanly along PiG's public extension + frontend contracts with 
 | `themes.ts`, `catppuccin.ts`, `theme-palette.ts`, `themes/*.json` | `extensions/pi-slate/themes.go` + `themes/*.json` | All 63 theme JSONs shipped verbatim via `pi.themes`, Catppuccin palette catalog, `MixHex`, and theme-derived `DiffColors`. |
 | `header.ts`, `callouts.ts` | `extensions/pi-slate/header_callouts.go` | 4×2 half-block Pi logo (`minimal` and `original`), 3-row `SlateHeader`, and GitHub alert callout `MarkdownTransformer` (`[!NOTE]`..`[!CAUTION]`, fenced blocks untouched). |
 | `diff.ts`, `diff-config.ts`, `diff-renderer.ts`, `tool-style.ts`, `read-group.ts` | `extensions/pi-slate/diff_tools.go` | Split/unified theme-tinted `DiffCard` with word-level emphasis, self-contained Claude Code `ToolRenderer` (avoiding PiG D89 `next()` nil-callback gap), and `ReadGrouper`. |
-| `composer.ts`, `composer-selection.ts`, `theme-selector.ts`, `prompts.ts`, `diagnostics.ts`, `sidebar-inspector.ts`, `sidebar-data.ts` | `extensions/pi-slate/composer_ui.go` | `SlateComposer` (`sdk.EditorComponent` + `EditorStatusEmbedder`, Ctrl+A/C/Esc+Esc), 2-column live-preview `/theme` picker, `/prompts` filter overlay, `TextInspector`, `Diagnostics`, and `/slate sidebar` telemetry dashboard. |
+| `composer.ts`, `composer-selection.ts`, `theme-selector.ts`, `prompts.ts`, `diagnostics.ts`, `sidebar-inspector.ts`, `sidebar-data.ts` | `extensions/pi-slate/composer_ui.go` | `SlateComposer` (`sdk.EditorComponent` + `EditorStatusEmbedder`, configurable `select-all`/`copy-prompt`/`clear-prompt` keys with `Esc` left to PiG), 2-column live-preview `/theme` picker, `/prompts` filter overlay, `TextInspector`, `Diagnostics`, and `/slate sidebar` telemetry dashboard. |
 | `index.ts`, `exit.ts`, `bug.ts` | `extensions/pi-slate/extension.go` | `/slate`, `/theme`, `/logo`, `/prompts`, `/shortcuts`, `/exit`, user-configured shortcuts, lifecycle hooks, and `OnThemeChange`. |
 | `sidebar-split.ts`, `sidebar.ts`, `chat-surface.ts`, `tool-groups.ts`, `thinking-label.ts`, `turn-completion.ts` | `piglets/pig-slate/frontend/frontend.go` | Native PiG D91 `slots.frontend` providing live right-hand split-pane session sidebar (1/8-block `CONTEXT` bar, `CACHE` hit %, turns/cost, model/thinking), `messageLength` transcript windowing, consecutive collapsed tool-card grouping, per-block `Thought for Ns` duration labels, UI-only turn completion receipts (`Worked for Ns • HH:MM`), and automatic narrow-viewport collapse (`<100 cols` or `<30 rows`). Set `PIG_SLATE_STOCK_TUI=1` to fall back to stock ANSI rendering. |
 

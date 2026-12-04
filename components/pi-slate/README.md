@@ -1,6 +1,6 @@
 # pi-slate (Go port for PiG)
 
-A native Go port of [pi-slate](https://github.com/GaganSD/coding-agent-toolkit/tree/main/pi-slate) (`v0.4.2`, commit `358d243e18e078334d561f71de2be03c30dc78a1`) by Gagan Devagiri for **PiG 0.9.0**, with zero Node.js dependencies and full Piglet binary fusion support.
+A native Go port of [pi-slate](https://github.com/GaganSD/coding-agent-toolkit/tree/main/pi-slate) (`v0.4.3`, commit `fa6f2a9f0a346a727af589d8c028fe61491eaa16`) by Gagan Devagiri for **PiG 0.9.0**, with zero Node.js dependencies and full Piglet binary fusion support.
 
 ## What's Included
 
@@ -15,7 +15,7 @@ A native Go port of [pi-slate](https://github.com/GaganSD/coding-agent-toolkit/t
   - `/exit` — clean shutdown alias.
 - **UI & Renderers**:
   - Compact 3-row workspace header (`SlateHeader`).
-  - Bordered composer chrome (`SlateComposer`) with inscribed project/branch/model/thinking/context labels, optional effort border color, Ctrl+A/C/Esc+Esc selection ergonomics, and 4 deterministic working animations (`waves`, `dna-helix`, `snake`, `cylon-scanner`).
+  - Bordered composer chrome (`SlateComposer`) with inscribed project/branch/model/thinking/context labels, optional effort border color, configurable composer shortcuts (`select-all`, `copy-prompt`, `clear-prompt` via `/shortcuts`, leaving `Esc` to PiG), and 4 deterministic working animations (`waves`, `dna-helix`, `snake`, `cylon-scanner`).
   - Claude Code tool card style (`ToolRenderer`) with split/unified theme-tinted diff cards + word-level emphasis for `edit`/`write` and `ReadGrouper`.
   - GitHub alert callout Markdown transformer (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) on assistant messages.
   - Sidebar session telemetry overlay (`/slate sidebar`) plus full native split-pane sidebar, transcript windowing, tool-card grouping, and turn receipts in the fused `pig-slate` Piglet (`piglets/pig-slate`).

@@ -297,6 +297,18 @@ func isReservedShortcut(key string) bool {
 	return reservedShortcuts[norm]
 }
 
+func isReservedShortcutForAction(id, key string) bool {
+	norm := strings.ToLower(strings.TrimSpace(key))
+	if norm == "" {
+		return true
+	}
+	if IsComposerShortcutAction(id) {
+		// Composer-scoped actions may bind Ctrl+A / Ctrl+C / etc., matching pi-slate 0.4.3.
+		return false
+	}
+	return reservedShortcuts[norm]
+}
+
 func (s *slateState) registerConfiguredShortcuts() {
 	s.mu.Lock()
 	sc := s.cfg.Shortcuts
@@ -508,6 +520,7 @@ func (s *slateState) composerSnapshot() ComposerSnapshot {
 		Working:           s.working,
 		WaveStartedAt:     s.waveStartedAt,
 		Theme:             s.theme,
+		ComposerKeys:      EffectiveComposerKeys(s.cfg.Shortcuts),
 	}
 }
 
@@ -750,6 +763,9 @@ func (s *slateState) runShortcutsMenu(ctx sdk.Context) error {
 		{"effort-border", "Toggle effort border color"},
 		{"density", "Toggle composer density"},
 		{"footer", "Toggle composer metadata"},
+		{"clear-prompt", "Clear prompt"},
+		{"copy-prompt", "Copy prompt"},
+		{"select-all", "Select all"},
 	}
 	s.mu.Lock()
 	cur := s.cfg.Shortcuts
@@ -757,7 +773,11 @@ func (s *slateState) runShortcutsMenu(ctx sdk.Context) error {
 	opts := make([]string, len(actions))
 	for i, a := range actions {
 		k := "(unbound)"
-		if cur != nil {
+		if IsComposerShortcutAction(a.id) {
+			if eff := EffectiveShortcutKeys(cur, a.id); len(eff) > 0 {
+				k = eff[0]
+			}
+		} else if cur != nil {
 			if v, ok := cur[a.id].(string); ok && v != "" {
 				k = v
 			}
@@ -771,7 +791,7 @@ func (s *slateState) runShortcutsMenu(ctx sdk.Context) error {
 	ps, _ := picked.(string)
 	for i, opt := range opts {
 		if opt == ps {
-			keyVal, ok, _ := ctx.Input("Key chord for "+actions[i].label+" (blank to clear, e.g. f8 or ctrl+shift+s)", "")
+			keyVal, ok, _ := ctx.Input("Key chord for "+actions[i].label+" (blank to clear, e.g. f8 or alt+c)", "")
 			if !ok {
 				return nil
 			}
@@ -781,12 +801,17 @@ func (s *slateState) runShortcutsMenu(ctx sdk.Context) error {
 				nextMap[k] = v
 			}
 			if ks == "" {
-				delete(nextMap, actions[i].id)
-			} else if isReservedShortcut(ks) {
+				if IsComposerShortcutAction(actions[i].id) {
+					// Explicitly save false so removing a composer default stays disabled.
+					nextMap[actions[i].id] = false
+				} else {
+					delete(nextMap, actions[i].id)
+				}
+			} else if isReservedShortcutForAction(actions[i].id, ks) {
 				ctx.Notify(fmt.Sprintf("Shortcut %q is reserved by PiG; choose another key (e.g. f8 or ctrl+shift+s).", ks), "warning")
 				return nil
 			} else {
-				nextMap[actions[i].id] = ks
+				nextMap[actions[i].id] = strings.ToLower(ks)
 			}
 			s.applyPatch(ctx, map[string]any{"shortcuts": nextMap}, fmt.Sprintf("Shortcut %s saved. Run /reload to apply.", actions[i].id))
 			return nil

@@ -174,18 +174,133 @@ type ComposerSnapshot struct {
 	Working           bool
 	WaveStartedAt     time.Time
 	Theme             sdk.UITheme
+	ComposerKeys      ComposerSelectionKeys
+}
+
+// ComposerSelectionKeys holds the active keybindings for composer-scoped actions.
+type ComposerSelectionKeys struct {
+	Configured bool
+	Clear      []string
+	Copy       []string
+	SelectAll  []string
+}
+
+// DefaultComposerSelectionKeys returns upstream pi-slate 0.4.3's default composer keys
+// (clear is unbound by default; Esc is left to PiG).
+func DefaultComposerSelectionKeys() ComposerSelectionKeys {
+	return ComposerSelectionKeys{
+		Clear:     nil,
+		Copy:      []string{"ctrl+c", "super+c", "ctrl+shift+c"},
+		SelectAll: []string{"ctrl+a", "super+a", "ctrl+shift+a"},
+	}
+}
+
+// IsComposerShortcutAction reports whether id is one of the composer-scoped shortcut actions.
+func IsComposerShortcutAction(id string) bool {
+	switch id {
+	case "clear-prompt", "copy-prompt", "select-all":
+		return true
+	default:
+		return false
+	}
+}
+
+// EffectiveShortcutKeys returns the active chords for a shortcut action: explicit config
+// string, empty slice when explicitly disabled (`false`/`"none"`/`""`), or for composer
+// actions the upstream defaults minus any chords explicitly bound to another action.
+func EffectiveShortcutKeys(shortcuts map[string]any, id string) []string {
+	if shortcuts != nil {
+		if raw, exists := shortcuts[id]; exists {
+			switch v := raw.(type) {
+			case bool:
+				if !v {
+					return nil
+				}
+			case string:
+				norm := strings.ToLower(strings.TrimSpace(v))
+				if norm == "" || norm == "none" {
+					return nil
+				}
+				return []string{norm}
+			}
+		}
+	}
+	defs := DefaultComposerSelectionKeys()
+	var defaults []string
+	switch id {
+	case "clear-prompt":
+		defaults = defs.Clear
+	case "copy-prompt":
+		defaults = defs.Copy
+	case "select-all":
+		defaults = defs.SelectAll
+	default:
+		return nil
+	}
+	if len(defaults) == 0 {
+		return nil
+	}
+	explicit := make(map[string]bool)
+	for other, raw := range shortcuts {
+		if other == id {
+			continue
+		}
+		if s, ok := raw.(string); ok {
+			norm := strings.ToLower(strings.TrimSpace(s))
+			if norm != "" && norm != "none" {
+				explicit[norm] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(defaults))
+	for _, k := range defaults {
+		if !explicit[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// EffectiveComposerKeys builds the active composer shortcut set from pi-slate.json shortcuts.
+func EffectiveComposerKeys(shortcuts map[string]any) ComposerSelectionKeys {
+	return ComposerSelectionKeys{
+		Configured: true,
+		Clear:      EffectiveShortcutKeys(shortcuts, "clear-prompt"),
+		Copy:       EffectiveShortcutKeys(shortcuts, "copy-prompt"),
+		SelectAll:  EffectiveShortcutKeys(shortcuts, "select-all"),
+	}
+}
+
+func matchesAnyKey(data string, keys []string) bool {
+	for _, k := range keys {
+		if k != "" && tui.MatchesKey(data, k) {
+			return true
+		}
+	}
+	return false
+}
+
+const (
+	fakeCursorStart = "\x1b_pi:fc\x07"
+	fakeCursorEnd   = "\x1b_pi:/fc\x07"
+)
+
+// PaintSelectedContent strips Pi's fake-cursor APC markers before applying reverse-video
+// selection so a mid-line caret does not terminate the select-all highlight early.
+func PaintSelectedContent(line string) string {
+	clean := strings.ReplaceAll(strings.ReplaceAll(line, fakeCursorStart, ""), fakeCursorEnd, "")
+	return "\x1b[7m" + clean + "\x1b[27m"
 }
 
 // SlateComposer wraps PiG's stock sdk.Editor to draw Slate's bordered composer chrome,
 // inscribed project/branch/model/thinking/context edges, embedded progress animation,
-// and Ctrl+A / Ctrl+C / Esc+Esc prompt selection ergonomics.
+// and configurable composer shortcuts (select-all, copy-prompt, clear-prompt).
 type SlateComposer struct {
 	*sdk.Editor
 	mu              sync.Mutex
 	snapshot        func() ComposerSnapshot
 	copyFn          func(string)
 	selectionActive bool
-	lastEscAt       time.Time
 	workingStatus   *sdk.EditorStatus
 }
 
@@ -207,17 +322,35 @@ func (c *SlateComposer) SetWorkingStatusIndicator(status *sdk.EditorStatus) {
 	c.mu.Unlock()
 }
 
+func (c *SlateComposer) activeKeys() ComposerSelectionKeys {
+	if c.snapshot != nil {
+		snap := c.snapshot()
+		if snap.ComposerKeys.Configured || snap.ComposerKeys.Clear != nil || snap.ComposerKeys.Copy != nil || snap.ComposerKeys.SelectAll != nil {
+			return snap.ComposerKeys
+		}
+	}
+	return DefaultComposerSelectionKeys()
+}
+
 func (c *SlateComposer) HandleInput(data string) error {
 	if tui.IsKeyRelease(data) {
 		return nil
 	}
+	keys := c.activeKeys()
 	c.mu.Lock()
 	sel := c.selectionActive
-	lastEsc := c.lastEscAt
 	c.mu.Unlock()
 
 	switch {
-	case tui.MatchesKey(data, tui.Key.Ctrl("a")): // Ctrl+A: select all prompt text
+	case matchesAnyKey(data, keys.Clear):
+		txt, err := c.Editor.GetText()
+		if err == nil && txt != "" {
+			c.mu.Lock()
+			c.selectionActive = false
+			c.mu.Unlock()
+			return c.Editor.SetText("")
+		}
+	case matchesAnyKey(data, keys.SelectAll):
 		txt, err := c.Editor.GetText()
 		if err == nil && txt != "" {
 			c.mu.Lock()
@@ -225,39 +358,21 @@ func (c *SlateComposer) HandleInput(data string) error {
 			c.mu.Unlock()
 			return nil
 		}
-	case tui.MatchesKey(data, tui.Key.Ctrl("c")): // Ctrl+C: copy when prompt selected
-		if sel {
-			txt, err := c.Editor.GetExpandedText()
-			if err != nil {
-				txt, _ = c.Editor.GetText()
-			}
+	case matchesAnyKey(data, keys.Copy):
+		txt, err := c.Editor.GetExpandedText()
+		if err != nil {
+			txt, _ = c.Editor.GetText()
+		}
+		if txt != "" {
 			c.mu.Lock()
 			c.selectionActive = false
 			c.mu.Unlock()
-			if c.copyFn != nil && txt != "" {
+			if c.copyFn != nil {
 				c.copyFn(txt)
 			}
 			return nil
 		}
-	case tui.MatchesKey(data, tui.Key.Escape): // Esc: cancel selection or Esc+Esc clear prompt
-		now := time.Now()
-		if sel {
-			c.mu.Lock()
-			c.selectionActive = false
-			c.lastEscAt = now
-			c.mu.Unlock()
-			return nil
-		}
-		if !lastEsc.IsZero() && now.Sub(lastEsc) <= 450*time.Millisecond {
-			c.mu.Lock()
-			c.lastEscAt = time.Time{}
-			c.mu.Unlock()
-			return c.Editor.SetText("")
-		}
-		c.mu.Lock()
-		c.lastEscAt = now
-		c.mu.Unlock()
-	case tui.MatchesKey(data, tui.Key.Backspace): // Backspace while selected clears entire prompt
+	case tui.MatchesKey(data, tui.Key.Backspace) || tui.MatchesKey(data, tui.Key.Delete):
 		if sel {
 			c.mu.Lock()
 			c.selectionActive = false
@@ -265,6 +380,7 @@ func (c *SlateComposer) HandleInput(data string) error {
 			return c.Editor.SetText("")
 		}
 	default:
+		// Leave Esc and all other keys to PiG; just collapse any active select-all highlight.
 		if sel {
 			c.mu.Lock()
 			c.selectionActive = false
@@ -362,7 +478,7 @@ func (c *SlateComposer) Render(width int) ([]string, error) {
 	for i, line := range body {
 		rowBody := line
 		if sel {
-			rowBody = "\x1b[7m" + rowBody + "\x1b[27m"
+			rowBody = PaintSelectedContent(rowBody)
 		}
 		if promptLead && i == 0 {
 			prefix := " › "
