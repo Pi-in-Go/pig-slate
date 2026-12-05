@@ -857,8 +857,8 @@ func TestP2KeysScrollAnchoringCodeWrapNoColorAndOverlayWorking(t *testing.T) {
 	}
 	defer func() { _ = sess.Close() }()
 	s := sess.(*session)
-	if !s.prefs.Focused {
-		t.Fatalf("expected default Focused=true matching extension config.go")
+	if s.prefs.Focused {
+		t.Fatalf("expected default Focused=false so split sidebar renders on wide viewports")
 	}
 
 	// Kitty key release must be ignored.

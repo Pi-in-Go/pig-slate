@@ -1,0 +1,259 @@
+{
+  "schemaVersion": 1,
+  "agent": "pig-slate",
+  "inventoryFile": "inventory.json",
+  "entries": [
+    {
+      "id": "command:slate",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "Extension"
+        },
+        {
+          "file": "components/pi-slate/extensions/pi-slate/layout.go",
+          "symbol": "SlateArgumentCompletions"
+        }
+      ],
+      "proofCases": [
+        "pty/slate-native-split-sidebar-menus-hints-and-resize-pty"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseSlateArgsAndCompletions"
+        }
+      ]
+    },
+    {
+      "id": "command:theme",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/themes.go",
+          "symbol": "SlateThemeChoices"
+        }
+      ],
+      "proofCases": [
+        "pty/slate-native-split-sidebar-menus-hints-and-resize-pty"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestThemePickerAndPromptPickerAndInspectorInteraction"
+        }
+      ]
+    },
+    {
+      "id": "command:logo",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/header_callouts.go",
+          "symbol": "PiLogoLines"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestRenderSlateHeaderAndCallouts"
+        }
+      ]
+    },
+    {
+      "id": "command:prompts",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "Extension"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestThemePickerAndPromptPickerAndInspectorInteraction"
+        }
+      ]
+    },
+    {
+      "id": "command:shortcuts",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "isReservedShortcutForAction"
+        },
+        {
+          "file": "components/pi-slate/extensions/pi-slate/composer_ui.go",
+          "symbol": "EffectiveComposerKeys"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestReservedShortcutGuard"
+        }
+      ]
+    },
+    {
+      "id": "command:exit",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "Extension"
+        }
+      ],
+      "proofCases": [
+        "pty/slate-native-split-sidebar-menus-hints-and-resize-pty"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "config:pi-slate.json",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "ParseConfig"
+        }
+      ],
+      "proofCases": [
+        "dropin/slate-config-readonly-and-malformed-nonfatal"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        },
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestSaveConfigPatchAtomicAndPreservesUnknownKeys"
+        }
+      ]
+    },
+    {
+      "id": "ui:split-sidebar",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "Frontend"
+        }
+      ],
+      "proofCases": [
+        "pty/slate-native-split-sidebar-menus-hints-and-resize-pty"
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendSplitSidebarAndTranscriptGrouping"
+        }
+      ]
+    },
+    {
+      "id": "ui:composer",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/composer_ui.go",
+          "symbol": "ComposerLabels"
+        }
+      ],
+      "proofCases": [
+        "pty/slate-native-split-sidebar-menus-hints-and-resize-pty"
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendSoftWrappedComposer"
+        }
+      ]
+    },
+    {
+      "id": "ui:working-animations",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/working.go",
+          "symbol": "ProgressFrame"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestWorkingAnimationsDeterministicAndBounded"
+        },
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendAllProgressStylesAndConfigPath"
+        }
+      ]
+    },
+    {
+      "id": "ui:header-callouts",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/header_callouts.go",
+          "symbol": "PiMinimalLogoLines"
+        }
+      ],
+      "proofCases": [
+        "e2e/slate-core-tools-and-callout-turn"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestRenderSlateHeaderAndCallouts"
+        }
+      ]
+    },
+    {
+      "id": "ui:diff-and-tool-cards",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/diff_tools.go",
+          "symbol": "RenderDiffCard"
+        }
+      ],
+      "proofCases": [
+        "e2e/slate-core-tools-and-callout-turn"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestRenderDiffCardSplitAndUnifiedAndReadGrouper"
+        },
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendMarkdownCodeBlocksDiffsAndToolGroupToggle"
+        }
+      ]
+    },
+    {
+      "id": "theme:slate-63-themes",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/themes.go",
+          "symbol": "AllShippedThemeNames"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    }
+  ]
+}

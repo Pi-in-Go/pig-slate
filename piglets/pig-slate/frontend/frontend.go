@@ -438,7 +438,7 @@ func (s *session) leaveAltScreenLocked() {
 
 func defaultSlatePrefs() slatePrefs {
 	return slatePrefs{
-		Focused:        true, // Align default with extension config.go (focused: true).
+		Focused:        false, // Show split sidebar by default when viewport >= 100x30 (matches savePatch fresh-install contract).
 		Progress:       "waves",
 		Density:        "comfortable",
 		FooterMode:     "standard",

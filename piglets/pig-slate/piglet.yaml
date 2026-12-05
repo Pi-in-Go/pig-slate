@@ -19,6 +19,8 @@ skills: []
 discovery:
   extensions: [user, workspace]
   skills: [user, workspace]
+settings:
+  quietStartup: true
 
 themes:
   - name: black-metal

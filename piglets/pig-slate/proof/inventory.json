@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "name": "pi-slate",
+    "version": "0.4.3",
+    "repoUrl": "https://github.com/GaganSD/coding-agent-toolkit",
+    "commit": "fa6f2a9f0a346a727af589d8c028fe61491eaa16",
+    "extractedAt": "2026-12-05",
+    "extractor": "pi-slate-0.4.3-source"
+  },
+  "items": [
+    {
+      "id": "command:slate",
+      "category": "command",
+      "name": "/slate",
+      "description": "Diagnostics, surfaces, density, composer metadata, sidebar, focused mode, PID display, effort border color, progress indicator, message length, theme, shortcuts, or bug report",
+      "upstreamRef": "pi-slate/index.ts"
+    },
+    {
+      "id": "command:theme",
+      "category": "command",
+      "name": "/theme",
+      "description": "Interactive 2-column live-preview theme picker across 63 Catppuccin + Tokyo Night + Black Metal themes",
+      "upstreamRef": "pi-slate/theme-selector.ts"
+    },
+    {
+      "id": "command:logo",
+      "category": "command",
+      "name": "/logo",
+      "description": "Toggle header logo between minimal and original",
+      "upstreamRef": "pi-slate/header.ts"
+    },
+    {
+      "id": "command:prompts",
+      "category": "command",
+      "name": "/prompts",
+      "description": "Search and insert a prompt template into the composer",
+      "upstreamRef": "pi-slate/prompts.ts"
+    },
+    {
+      "id": "command:shortcuts",
+      "category": "command",
+      "name": "/shortcuts",
+      "description": "Assign keyboard shortcuts to Slate actions",
+      "upstreamRef": "pi-slate/index.ts"
+    },
+    {
+      "id": "command:exit",
+      "category": "command",
+      "name": "/exit",
+      "description": "Exit the interactive session cleanly",
+      "upstreamRef": "pi-slate/exit.ts"
+    },
+    {
+      "id": "config:pi-slate.json",
+      "category": "config",
+      "name": "pi-slate.json",
+      "description": "Atomic settings persistence, legacy footer mirroring, and malformed-file preservation",
+      "upstreamRef": "pi-slate/surfaces.ts"
+    },
+    {
+      "id": "ui:split-sidebar",
+      "category": "ui",
+      "name": "split-sidebar",
+      "description": "Live right-hand split-pane session sidebar with CONTEXT bar, CACHE hit telemetry, turns/cost, and narrow-viewport auto-collapse",
+      "upstreamRef": "pi-slate/sidebar-split.ts"
+    },
+    {
+      "id": "ui:composer",
+      "category": "ui",
+      "name": "composer",
+      "description": "Bordered composer frame with inscribed labels, soft-wrap, configurable selection keys, and slash-command hints",
+      "upstreamRef": "pi-slate/composer.ts"
+    },
+    {
+      "id": "ui:working-animations",
+      "category": "ui",
+      "name": "working-animations",
+      "description": "Deterministic progress animations (waves, dna-helix, snake, cylon-scanner) and live thinking timer",
+      "upstreamRef": "pi-slate/working-wave.ts"
+    },
+    {
+      "id": "ui:header-callouts",
+      "category": "ui",
+      "name": "header-callouts",
+      "description": "3-row Slate header with 4x2 Pi logo and GitHub alert callout Markdown transformer",
+      "upstreamRef": "pi-slate/header.ts"
+    },
+    {
+      "id": "ui:diff-and-tool-cards",
+      "category": "ui",
+      "name": "diff-and-tool-cards",
+      "description": "Split/unified theme-tinted DiffCard, Claude Code tool renderer, ReadGrouper, and collapsible tool groups",
+      "upstreamRef": "pi-slate/diff-renderer.ts"
+    },
+    {
+      "id": "theme:slate-63-themes",
+      "category": "theme",
+      "name": "slate-63-themes",
+      "description": "All 63 shipped Slate theme JSONs (Catppuccin Latte/Frappe/Macchiato/Mocha accents, Tokyo Night, Black Metal)",
+      "upstreamRef": "pi-slate/themes.ts"
+    }
+  ]
+}
