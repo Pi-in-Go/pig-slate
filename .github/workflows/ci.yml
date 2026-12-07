@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  PIG_COMMIT: '3a5a35ae8ae17f89288fbcc2fc5ed3397357e7ee' # PiG v0.9.0
+  PIG_COMMIT: 'e3bf765b836c085c595db960e4d2874bf153e55b' # PiG feat/piglet-lock
 
 jobs:
   verify:
@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out PiG v0.9.0
+      - name: Check out PiG
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: MichaelKinsy/PiG
@@ -67,7 +67,7 @@ jobs:
           GOOS=windows GOWORK="$WORK_DIR/go.work" go -C piglets/pig-slate/frontend vet ./...
           GOWORK="$WORK_DIR/go.work" go -C piglets/pig-slate/frontend test -count=1 -race ./...
 
-      - name: Build PiG v0.9.0
+      - name: Build PiG
         run: |
           set -euo pipefail
           mkdir -p .pig-bin
