@@ -42,11 +42,12 @@ import (
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 	fe "github.com/MichaelKinsy/PiG/extensions/sdk/frontend"
 	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
+	ternfe "github.com/MichaelKinsy/pigpen/piglets/pig-tern/frontend"
 )
 
 // Frontend is the Piglet frontend slot factory registered at build time.
 func Frontend() fe.Frontend {
-	return &slateFrontend{}
+	return ternfe.Or(newSlateNativeFrontend(), &slateFrontend{})
 }
 
 type slateFrontend struct{}

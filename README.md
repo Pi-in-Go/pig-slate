@@ -7,6 +7,22 @@ Go port of [`pi-slate`](https://github.com/GaganSD/coding-agent-toolkit) (`v0.4.
 - **`components/pi-slate`**: Go extension (`extensions/pi-slate`) and all 63 verbatim Slate theme JSON files (`themes/`), implementing Slate's settings schema (`pi-slate.json`), surfaces, commands (`/slate`, `/theme`, `/prompts`, `/shortcuts`, `/logo`, `/exit`), progress animations (`waves`, `dna-helix`, `snake`, `cylon-scanner`), header, GitHub callouts, split/unified diff cards, and Claude Code tool cards.
 - **`piglets/pig-slate`**: Fused PiG Piglet manifest (`piglet.yaml`) and native PiG D91 terminal frontend (`frontend/`) with a live split-pane session sidebar (`CONTEXT` bar, `CACHE` hit share, token totals, turns/cost), transcript windowing, consecutive collapsed tool-card grouping, per-block thought labels, and UI-only turn completion receipts. Set `PIG_SLATE_STOCK_TUI=1` to fall back to PiG's stock ANSI renderer while keeping the `pi-slate` extension active.
 
+## Tern
+
+When run directly inside a [Tern](https://stencil.so/tern) pane (`TERM_PROGRAM=tern` with no multiplexer such as `TMUX`, `STY`, `ZELLIJ`, or `HERDR_ENV`), `pig-slate` draws natively through the Tern Surface Protocol (TSP) via `github.com/MichaelKinsy/pigpen/piglets/pig-tern/frontend`. Outside Tern, or if Tern does not answer the protocol hello (or closes the surface mid-run), `pig-slate` falls back seamlessly to its ANSI workbench frontend via `ternfe.Or`.
+
+### What Is Native
+
+- **Brand & welcome**: `pig-slate` surface title and branded `card` (`slate.welcome`) welcome header.
+- **Tool cards**: `edit`/`write` as `tool` + native `diff` with `+N -N` stats; `bash` as `tool` with command target, timeout/duration meta, and `code` output; `read` as `tool` with `path:start-end` target and line count; `grep` as `tool` with pattern target; `ls`/`find` as native `tree` on success; `codemode` as `tool` + `code`; `recall` as `tool` + `md`.
+- **Session sidebar**: right-hand docked `overlay` (`slate.sidebar`) at `cols >= 100` carrying `kv` session/model/thinking/workspace info, `meter` context bar (`CONTEXT`), and `stats` tokens/cache/cost tiles.
+- **Structured transcript & controls**: native `toast`, `col` (`pig.assistant`), and inline `card` (`pig.form`) nodes; native `editor` with caret-anchored `overlay` autocomplete; `spinner` working row with Stop `button`; native `picker`, `prefs`, `status` footer, and overlay sheets.
+
+### Opt-Outs
+
+- `PIG_TUI_NATIVE=0` or `TERN_TSP=0`: disables native Tern drawing and uses `pig-slate`'s ANSI workbench frontend.
+- `PIG_SLATE_STOCK_TUI=1`: disables both native Tern drawing and `pig-slate`'s ANSI frontend, falling back to PiG's stock ANSI renderer while keeping the `pi-slate` extension active.
+
 ## Build and Run
 
 Requires PiG `v0.9.0` (`pig`) and Go `1.26+`:
