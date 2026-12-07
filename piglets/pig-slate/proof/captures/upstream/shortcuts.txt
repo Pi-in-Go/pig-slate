@@ -1,0 +1,40 @@
+
+ ▀▀█  v1.0.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  pi-slate
+                ╭──────────────────────────────────────────────────────────────────────────────────────╮
+                │ Slate shortcuts                                                                      │
+────────────────│                                                                                      │────────────────
+ Update Availabl│ Actions 1/10                           │ Toggle sidebar                              │
+ New version 1.8│ ── Layout                              │ Shows or hides the sidebar.                 │
+ Changelog: http│ › Toggle sidebar                    —  │                                             │
+────────────────│ ── Pickers                             │ /slate focused                              │────────────────
+                │   Prompt picker                     —  │                                             │
+                │   Theme picker                      —  │ Shortcut  Not set                           │
+                │ ── Display                             │ › Record shortcut                           │
+                │   Process ID                        —  │                                             │
+                │   Effort border                     —  │   ○ Not set                                 │
+                │   Spacing                           —  │                                             │
+                │   Composer details                  —  │                                             │
+                │ ── Composer                            │                                             │
+                │   Clear prompt                      —  │                                             │
+                │   Copy prompt                  Ctrl+C  │                                             │
+                │   Select all                   Ctrl+A  │                                             │
+                │                                                                                      │
+                │  ↑↓  Move    →  Open    Esc  Close                                                   │
+                │                                                                                      │
+                ╰──────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────── ctx 0% ┐
+│ ›                                                                                                                    │
+│                                                                                                                      │
+└ work ──────────────────────────────────────────────────────────────────────────────────── claude-sonnet-4.6 · medium ┘
+/private/tmp/fleet-parity/pig-slate/work
+$0.000 (sub) 0.0%/1.0M (auto)                                                                 claude-sonnet-4.6 • medium

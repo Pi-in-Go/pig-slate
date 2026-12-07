@@ -14,6 +14,11 @@ func noColorEnabled() bool {
 	return os.Getenv("NO_COLOR") != ""
 }
 
+// SupportsPiLogo matches upstream header.ts: Apple_Terminal disables the half-block Pi logo.
+func SupportsPiLogo() bool {
+	return os.Getenv("TERM_PROGRAM") != "Apple_Terminal"
+}
+
 // PaintLogo renders the monochrome white Pi header logo mark.
 func PaintLogo(text string, truecolor bool) string {
 	if text == "" || noColorEnabled() {
@@ -167,7 +172,7 @@ func RenderSlateHeader(width int, cwd, version, model, thinking, logoStyle strin
 
 	truecolor := theme.GetColorMode() != "256color"
 	var rows []string
-	if width >= 12 {
+	if width >= 12 && SupportsPiLogo() {
 		var top, bot string
 		if logoStyle == "original" {
 			top, bot = PiLogoLines(truecolor)

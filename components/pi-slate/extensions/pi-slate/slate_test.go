@@ -363,24 +363,35 @@ func TestExtensionFactoryRegistersAllCommands(t *testing.T) {
 	}
 }
 
-func TestFreshInstallFirstSavePreservesSidebarAndTranscript(t *testing.T) {
+func TestFreshInstallFirstSavePreservesFocusedAndFreshSurfaces(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PIG_CODING_AGENT_DIR", dir)
 	cfgPath := filepath.Join(dir, "pi-slate.json")
 	ext := sdk.New("pi-slate")
 	st := newSlateState(ext)
+	// An unrelated /slate change (e.g. /slate pid or /slate density) on a fresh install
+	// must preserve focused=true (sidebar hidden) and FreshSurfaces (no transcript added),
+	// matching upstream surfaces.ts + index.ts saveConfig.
 	next, warning, err := st.savePatch(cfgPath, map[string]any{"density": "compact"})
 	if err != nil || warning != "" {
 		t.Fatalf("savePatch failed: warning=%q err=%v", warning, err)
 	}
-	if next.Focused {
-		t.Fatalf("expected fresh first save to preserve focused=false (sidebar visible), got focused=true")
+	if !next.Focused {
+		t.Fatalf("expected fresh first save to keep focused=true (sidebar hidden), got focused=false")
 	}
-	if !HasSurface(next.Surfaces, "transcript") {
-		t.Fatalf("expected fresh first save to keep transcript surface, got %v", next.Surfaces)
+	if HasSurface(next.Surfaces, "transcript") {
+		t.Fatalf("expected fresh first save not to add transcript surface, got %v", next.Surfaces)
+	}
+	if len(next.Surfaces) != len(FreshSurfaces) {
+		t.Fatalf("expected FreshSurfaces %v, got %v", FreshSurfaces, next.Surfaces)
 	}
 	if next.Density != "compact" {
 		t.Fatalf("expected density=compact, got %q", next.Density)
+	}
+	// Round-trip reload from disk confirms persistence.
+	reloaded := LoadConfig(cfgPath)
+	if reloaded.Error != "" || !reloaded.Config.Focused || HasSurface(reloaded.Config.Surfaces, "transcript") {
+		t.Fatalf("reload mismatch: %+v", reloaded)
 	}
 }
 
@@ -477,5 +488,286 @@ func TestPatchRowsPreservesInHunkDashesPlusesAndBlankContextLines(t *testing.T) 
 	}
 	if !sawRemoveHR || !sawAddHR || !sawBlankCtx {
 		t.Fatalf("PatchRows dropped in-hunk lines: removeHR=%v addHR=%v blankCtx=%v rows=%+v", sawRemoveHR, sawAddHR, sawBlankCtx, rows)
+	}
+}
+
+func TestShortcutsPanelAndThemePickerModalLayout(t *testing.T) {
+	var th sdk.UITheme
+	tp := NewThemePicker("system", func() sdk.UITheme { return th }, func(string) string { return "" })
+	tLines := tp.Render(88)
+	tJoined := tui.StripTerminalSequences(strings.Join(tLines, "\n"))
+	for _, want := range []string{"╭", "╰", "Slate themes", "Themes 1/7", "── Catppuccin · Light", "── Catppuccin · Dark", "── Other", "Palettes 1/1", "Terminal palette"} {
+		if !strings.Contains(tJoined, want) {
+			t.Errorf("ThemePicker missing %q:\n%s", want, tJoined)
+		}
+	}
+
+	var saved map[string]any
+	sp := NewShortcutsPanel(nil, func() sdk.UITheme { return th }, func(next map[string]any) string {
+		saved = next
+		return ""
+	})
+	sLines := sp.Render(88)
+	sJoined := tui.StripTerminalSequences(strings.Join(sLines, "\n"))
+	for _, want := range []string{"╭", "╰", "Slate shortcuts", "Actions 1/10", "── Layout", "── Pickers", "── Display", "── Composer", "Toggle sidebar", "Ctrl+C", "Ctrl+A", "Record shortcut"} {
+		if !strings.Contains(sJoined, want) {
+			t.Errorf("ShortcutsPanel missing %q:\n%s", want, sJoined)
+		}
+	}
+	// Enter opens detail pane, Enter starts recording, f8 saves binding.
+	_, _ = sp.HandleInput("\r")
+	_, _ = sp.HandleInput("\r")
+	_, _ = sp.HandleInput("\x1b[19~") // F8
+	if saved == nil || saved["sidebar"] != "f8" {
+		t.Fatalf("expected F8 saved for sidebar, got %v", saved)
+	}
+}
+
+func TestShortcutsPanelTwoStepRemovalMoveAndCompactAndApplyMessage(t *testing.T) {
+	var th sdk.UITheme
+	var lastSaved map[string]any
+	sp := NewShortcutsPanelWithOptions(map[string]any{"sidebar": "f8"}, true, func() sdk.UITheme { return th }, func(_, next map[string]any) string {
+		lastSaved = next
+		return ""
+	})
+	// Move down to "Prompt picker" (index 1), open, record F8 -> moved from Toggle sidebar.
+	_, _ = sp.HandleInput("\x1b[B")   // Down
+	_, _ = sp.HandleInput("\r")       // Open detail
+	_, _ = sp.HandleInput("\r")       // Start recording
+	_, _ = sp.HandleInput("\x1b[19~") // F8
+	if lastSaved == nil || lastSaved["prompts"] != "f8" || lastSaved["sidebar"] != false {
+		t.Fatalf("expected F8 moved from sidebar to prompts, got %v", lastSaved)
+	}
+	rendered := tui.StripTerminalSequences(strings.Join(sp.Render(88), "\n"))
+	if !strings.Contains(rendered, "✓ Saved — applies when you close") {
+		t.Fatalf("expected '✓ Saved — applies when you close' footer, got:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "↺ Moved from Toggle sidebar") {
+		t.Fatalf("expected '↺ Moved from Toggle sidebar' badge, got:\n%s", rendered)
+	}
+	// 2-step removal confirmation via Delete key.
+	_, _ = sp.HandleInput("\x1b[3~") // Delete arms removal
+	if lastSaved["prompts"] != "f8" {
+		t.Fatalf("first Delete should only arm removal, not save yet")
+	}
+	armed := tui.StripTerminalSequences(strings.Join(sp.Render(88), "\n"))
+	if !strings.Contains(armed, "Press Del again to remove F8") {
+		t.Fatalf("expected 2-step removal confirmation prompt, got:\n%s", armed)
+	}
+	_, _ = sp.HandleInput("\x1b[3~") // Second Delete confirms
+	if _, exists := lastSaved["prompts"]; exists {
+		t.Fatalf("second Delete should remove prompts binding, got %v", lastSaved)
+	}
+	// Tiny-terminal compact fallback (<48 cols).
+	compact := tui.StripTerminalSequences(strings.Join(sp.Render(36), "\n"))
+	if !strings.Contains(compact, "Slate shortcuts") || !strings.Contains(compact, "Prompt picker") {
+		t.Fatalf("compact render missing expected lines:\n%s", compact)
+	}
+	// Needs editor badge when ownsEditor=false.
+	spNoEd := NewShortcutsPanelWithOptions(nil, false, func() sdk.UITheme { return th }, nil)
+	_, _ = spNoEd.HandleInput("\x1b[B") // Prompt picker
+	noEd := tui.StripTerminalSequences(strings.Join(spNoEd.Render(88), "\n"))
+	if !strings.Contains(noEd, "Needs the editor surface") {
+		t.Fatalf("expected 'Needs the editor surface' badge, got:\n%s", noEd)
+	}
+}
+
+func TestMergeShortcutsMultiSessionSafety(t *testing.T) {
+	// Non-overlapping edits from two sessions merge cleanly.
+	disk := map[string]any{"theme": "f9"}
+	initial := map[string]any{}
+	draft := map[string]any{"sidebar": "f8"}
+	merged, errMsg := MergeShortcuts(disk, initial, draft)
+	if errMsg != "" {
+		t.Fatalf("expected clean merge, got error %q", errMsg)
+	}
+	if merged["theme"] != "f9" || merged["sidebar"] != "f8" {
+		t.Fatalf("unexpected merged shortcuts: %v", merged)
+	}
+	// Divergent edit to same action is refused.
+	disk2 := map[string]any{"sidebar": "f7"}
+	_, errMsg2 := MergeShortcuts(disk2, initial, draft)
+	if !strings.Contains(errMsg2, "changed in another session") {
+		t.Fatalf("expected divergent-edit refusal, got %q", errMsg2)
+	}
+	// Cross-action key collision is refused.
+	disk3 := map[string]any{"theme": "f8"}
+	_, errMsg3 := MergeShortcuts(disk3, initial, draft)
+	if !strings.Contains(errMsg3, "now used by") {
+		t.Fatalf("expected collision refusal, got %q", errMsg3)
+	}
+}
+
+func TestWSLReservedKeysClassification(t *testing.T) {
+	wslEnv := func(k string) string {
+		if k == "WSL_DISTRO_NAME" {
+			return "Ubuntu"
+		}
+		return ""
+	}
+	// On WSL, alt+p (cycleBackward) and ctrl+q (followUp) are reserved; ctrl+f is viewport.
+	if c := classifyShortcutKeyFor("alt+p", "sidebar", nil, true, "linux", wslEnv); c.Kind != "reserved" {
+		t.Fatalf("expected alt+p reserved on WSL, got %+v", c)
+	}
+	if c := classifyShortcutKeyFor("ctrl+q", "sidebar", nil, true, "linux", wslEnv); c.Kind != "reserved" {
+		t.Fatalf("expected ctrl+q reserved on WSL, got %+v", c)
+	}
+	if c := classifyShortcutKeyFor("ctrl+f", "sidebar", nil, true, "linux", wslEnv); c.Kind != "viewport" {
+		t.Fatalf("expected ctrl+f viewport on WSL, got %+v", c)
+	}
+	// On macOS/Linux without WSL, alt+p and ctrl+q are free.
+	noEnv := func(string) string { return "" }
+	if c := classifyShortcutKeyFor("alt+p", "sidebar", nil, true, "darwin", noEnv); c.Kind != "free" {
+		t.Fatalf("expected alt+p free on darwin, got %+v", c)
+	}
+}
+
+func TestHeaderAppleTerminalDisablesHalfBlockLogo(t *testing.T) {
+	var th sdk.UITheme
+	t.Setenv("TERM_PROGRAM", "Apple_Terminal")
+	if SupportsPiLogo() {
+		t.Fatal("SupportsPiLogo() should be false on Apple_Terminal")
+	}
+	lines := RenderSlateHeader(80, "/tmp/demo", "0.4.3", "claude", "high", "original", th)
+	joined := tui.StripTerminalSequences(strings.Join(lines, "\n"))
+	if strings.ContainsAny(joined, "█▀▄") {
+		t.Fatalf("Apple_Terminal header should fall back to wordmark without half-blocks:\n%s", joined)
+	}
+	if !strings.Contains(joined, "Pi Agent v0.4.3") {
+		t.Fatalf("Apple_Terminal header missing wordmark:\n%s", joined)
+	}
+}
+
+func TestBeforeWriteAndWriteDiffSnapshotAnd256KiBOmission(t *testing.T) {
+	dir := t.TempDir()
+	// Non-existent file -> ("", true) -> patch shows additions.
+	missing := filepath.Join(dir, "new.go")
+	before, ok := BeforeWrite(missing)
+	if !ok || before != "" {
+		t.Fatalf("expected ENOENT snapshot ('', true), got (%q, %v)", before, ok)
+	}
+	wd := WriteDiff(before, ok, "package main\n", nil)
+	if wd.Patch == "" || !strings.Contains(wd.Patch, "+package main") {
+		t.Fatalf("expected unified patch for new file, got %+v", wd)
+	}
+	// Existing file -> snapshot before overwrite produces before/after diff.
+	existing := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(existing, []byte("alpha\nbeta\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before2, ok2 := BeforeWrite(existing)
+	if !ok2 || before2 != "alpha\nbeta\n" {
+		t.Fatalf("unexpected snapshot: (%q, %v)", before2, ok2)
+	}
+	wd2 := WriteDiff(before2, ok2, "alpha\nBETA\n", nil)
+	if !strings.Contains(wd2.Patch, "-beta") || !strings.Contains(wd2.Patch, "+BETA") {
+		t.Fatalf("expected before/after diff, got %+v", wd2)
+	}
+	// >256 KiB after -> omission note.
+	big := strings.Repeat("x", DiffMaxBytes+1)
+	wdBig := WriteDiff("small", true, big, nil)
+	if !strings.Contains(wdBig.Note, "256 KiB") || wdBig.Patch != "" {
+		t.Fatalf("expected 256 KiB omission note, got %+v", wdBig)
+	}
+	// >256 KiB existing file -> BeforeWrite returns false -> unavailable note.
+	bigPath := filepath.Join(dir, "big.txt")
+	if err := os.WriteFile(bigPath, []byte(big), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, okBig := BeforeWrite(bigPath); okBig {
+		t.Fatalf("expected BeforeWrite to reject >256 KiB file")
+	}
+	wdUnavail := WriteDiff("", false, "small", nil)
+	if !strings.Contains(wdUnavail.Note, "256 KiB") {
+		t.Fatalf("expected unavailable note, got %+v", wdUnavail)
+	}
+}
+
+func TestRenderDiffCardSyntaxHighlighting(t *testing.T) {
+	if got := DiffLanguage("/tmp/foo/main.go"); got != "go" {
+		t.Fatalf("DiffLanguage(main.go) = %q, want go", got)
+	}
+	if got := DiffLanguage("Dockerfile"); got != "dockerfile" {
+		t.Fatalf("DiffLanguage(Dockerfile) = %q, want dockerfile", got)
+	}
+	if got := DiffLanguage("notes.txt"); got != "text" {
+		t.Fatalf("DiffLanguage(notes.txt) = %q, want text", got)
+	}
+	patch := "@@ -1,2 +1,2 @@\n-func old() {}\n+func newFn() {}\n"
+	stubHL := func(code, lang string) []string {
+		if lang != "go" {
+			t.Errorf("unexpected lang %q", lang)
+		}
+		lines := strings.Split(code, "\n")
+		out := make([]string, len(lines))
+		for i, ln := range lines {
+			out[i] = strings.Replace(ln, "func", "\x1b[38;2;187;154;247mfunc\x1b[0m", 1)
+		}
+		return out
+	}
+	rendered := RenderDiffCardWithHighlight(patch, "main.go", "edit", false, 110, "tokyo-night", stubHL)
+	joined := strings.Join(rendered, "\n")
+	if !strings.Contains(joined, "\x1b[38;2;187;154;247m") {
+		t.Fatalf("expected syntax highlight RGB color in rendered diff card:\n%q", joined)
+	}
+}
+
+func TestTokenRateThinkingFoldAndImagePlaceholders(t *testing.T) {
+	now := int64(1000)
+	tr := NewTokenRateTracker(func() int64 { return now })
+	tr.StartMessage()
+	now = 1500
+	tr.ObservePartial(100)
+	now = 2000
+	tr.ObservePartial(200)
+	if r := tr.Rate(); r <= 0 {
+		t.Fatalf("expected positive token rate, got %v", r)
+	}
+	tr.EndMessage()
+
+	tf := NewThinkingFoldTracker(func() int64 { return now })
+	tf.Observe(map[string]any{"type": "thinking_start", "contentIndex": 0}, nil)
+	now = 4500
+	if el := tf.ElapsedMs(); el == nil || *el != 2500 {
+		t.Fatalf("expected elapsed 2500ms, got %v", el)
+	}
+	tf.Observe(map[string]any{"type": "thinking_end", "contentIndex": 0}, nil)
+	if el := tf.ElapsedMs(); el != nil {
+		t.Fatalf("expected nil elapsed after thinking_end, got %v", *el)
+	}
+
+	// Image placeholder transform.
+	dir := t.TempDir()
+	imgPath := filepath.Join(dir, "shot.png")
+	pngHeader := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0}
+	if err := os.WriteFile(imgPath, pngHeader, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	newText, imgs, changed := TransformSubmittedImages("check [image-1] please", nil, map[string]string{"1": imgPath})
+	if !changed || newText != "check  please" || len(imgs) != 1 {
+		t.Fatalf("unexpected image transform: changed=%v text=%q imgs=%d", changed, newText, len(imgs))
+	}
+	// MCP config snapshot respects project trust.
+	agentDir := filepath.Join(dir, "agent")
+	projDir := filepath.Join(dir, "proj")
+	_ = os.MkdirAll(agentDir, 0o755)
+	_ = os.MkdirAll(filepath.Join(projDir, ".pi"), 0o755)
+	_ = os.WriteFile(filepath.Join(agentDir, "mcp.json"), []byte(`{"mcpServers":{"globalSrv":{}}}`), 0o644)
+	_ = os.WriteFile(filepath.Join(projDir, ".pi", "mcp.json"), []byte(`{"mcpServers":{"projSrv":{}}}`), 0o644)
+	untrusted, _ := ResolveMCPConfigSnapshot(agentDir, projDir, false, nil)
+	if len(untrusted) != 1 || untrusted[0] != "globalSrv" {
+		t.Fatalf("untrusted project should exclude .pi/mcp.json, got %v", untrusted)
+	}
+	trusted, _ := ResolveMCPConfigSnapshot(agentDir, projDir, true, nil)
+	if len(trusted) != 2 || trusted[0] != "globalSrv" || trusted[1] != "projSrv" {
+		t.Fatalf("trusted project should include both mcp.json files, got %v", trusted)
+	}
+}
+
+func TestSlateComposerImplementsEditorNativeAutocomplete(t *testing.T) {
+	c := NewSlateComposer(nil, nil, nil)
+	var ac sdk.EditorNativeAutocomplete = c
+	if !ac.NativeAutocomplete() {
+		t.Fatal("SlateComposer.NativeAutocomplete() must return true")
 	}
 }

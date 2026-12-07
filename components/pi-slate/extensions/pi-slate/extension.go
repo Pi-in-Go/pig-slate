@@ -2,10 +2,8 @@ package pislate
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,8 +33,10 @@ type slateState struct {
 	turnStartedAt    time.Time
 	lastTurnMs       *int64
 	working          bool
+	workingWord      string
 	waveStartedAt    time.Time
 	wordIdx          int
+	sessionEpoch     uint64
 
 	gitBranch  string
 	cwd        string
@@ -47,22 +47,37 @@ type slateState struct {
 	ctxWindow  *float64
 	ctxEst     bool
 	mcpCount   int
+	mcpServers []string
+	skills     []string
+	prompts    []string
 	theme      sdk.UITheme
 
 	readGrouper       *ReadGrouper
+	currentAsstID     string
+	tokenRate         *TokenRateTracker
+	thinkingFold      *ThinkingFoldTracker
 	claudeTools       bool
 	themeChangeSubbed bool
 	gitBranchReq      uint64
+	activeMCPCalls    map[string]string
+	mcpCallsCount     map[string]int
+	mcpErrors         map[string]string
+	loadedSkills      map[string]bool
 }
 
 func newSlateState(ext *sdk.Extension) *slateState {
 	return &slateState{
-		ext:         ext,
-		diag:        NewDiagnostics(),
-		readGrouper: NewReadGrouper(),
+		ext:            ext,
+		diag:           NewDiagnostics(),
+		readGrouper:    NewReadGrouper(),
+		tokenRate:      NewTokenRateTracker(nil),
+		thinkingFold:   NewThinkingFoldTracker(nil),
+		activeMCPCalls: make(map[string]string),
+		mcpCallsCount:  make(map[string]int),
+		mcpErrors:      make(map[string]string),
+		loadedSkills:   make(map[string]bool),
 	}
 }
-
 func (s *slateState) owns(surface string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -109,10 +124,15 @@ func (s *slateState) wire() {
 	if earlyDir, err := resolveAgentDir(); err == nil && earlyDir != "" {
 		s.loadInitialConfig(filepath.Join(earlyDir, "pi-slate.json"))
 	}
-	// Tool-cards surface: Claude Code tool renderer + diff cards.
-	if s.owns("tool-cards") && s.cfg.ToolStyle != "default" {
-		InstallClaudeToolStyle(s.ext)
-		s.claudeTools = true
+	// Tool-cards surface: write snapshot + diff card, plus Claude Code tool renderer or read grouper.
+	if s.owns("tool-cards") {
+		InstallDiffTools(s.ext, sdk.HighlightCode)
+		if s.cfg.ToolStyle != "default" {
+			InstallClaudeToolStyle(s.ext)
+			s.claudeTools = true
+		} else {
+			InstallReadToolRenderer(s.ext, s.readGrouper)
+		}
 	}
 
 	// GitHub callouts Markdown transformer (assistant messages).
@@ -135,16 +155,20 @@ func (s *slateState) wire() {
 		s.waveStartedAt = time.Now()
 		word := WorkingWords[s.wordIdx%len(WorkingWords)]
 		s.wordIdx++
+		s.workingWord = word
 		ownsEditor := HasSurface(s.selected, "editor")
 		s.mu.Unlock()
+		s.thinkingFold.Stop()
 		if ownsEditor {
 			ctx.SetWorkingMessage(ctx.UITheme().Italic(word))
 		}
 		return nil, nil
 	})
 	s.ext.OnEvent("agent_end", func(ctx sdk.Context, _ map[string]any) (any, error) {
+		s.thinkingFold.Stop()
 		s.mu.Lock()
 		s.working = false
+		s.workingWord = ""
 		if !s.turnStartedAt.IsZero() {
 			ms := time.Since(s.turnStartedAt).Milliseconds()
 			s.lastTurnMs = &ms
@@ -154,6 +178,188 @@ func (s *slateState) wire() {
 		s.mu.Unlock()
 		s.refreshState(ctx)
 		return nil, nil
+	})
+	s.ext.OnEvent("message_start", func(ctx sdk.Context, data map[string]any) (any, error) {
+		msg, _ := data["message"].(map[string]any)
+		role, _ := msg["role"].(string)
+		switch role {
+		case "user":
+			s.readGrouper.SeeOther()
+		case "assistant":
+			s.thinkingFold.Stop()
+			s.mu.Lock()
+			s.currentAsstID = fmt.Sprint(msg["timestamp"])
+			track := HasSurface(s.selected, "editor") || HasSurface(s.selected, "sidebar")
+			s.mu.Unlock()
+			if track {
+				s.tokenRate.StartMessage()
+			}
+		}
+		return nil, nil
+	})
+	s.ext.OnEvent("message_update", func(ctx sdk.Context, data map[string]any) (any, error) {
+		msg, _ := data["message"].(map[string]any)
+		role, _ := msg["role"].(string)
+		if role != "assistant" {
+			return nil, nil
+		}
+		asstID := fmt.Sprint(msg["timestamp"])
+		s.mu.Lock()
+		s.currentAsstID = asstID
+		ownsEditor := HasSurface(s.selected, "editor")
+		track := ownsEditor || HasSurface(s.selected, "sidebar")
+		s.mu.Unlock()
+		if messageHasTextBlock(msg) {
+			s.readGrouper.SeeText(asstID)
+		}
+		if track {
+			s.tokenRate.ObservePartial(EstimateAssistantTokens(msg))
+		}
+		if ev, ok := data["assistantMessageEvent"].(map[string]any); ok {
+			s.thinkingFold.Observe(ev, msg)
+			if ownsEditor {
+				s.syncWorkingThinkingMessage(ctx)
+			}
+		}
+		return nil, nil
+	})
+	s.ext.OnEvent("message_end", func(ctx sdk.Context, data map[string]any) (any, error) {
+		msg, _ := data["message"].(map[string]any)
+		role, _ := msg["role"].(string)
+		switch role {
+		case "user":
+			s.readGrouper.SeeOther()
+		case "assistant":
+			s.thinkingFold.Stop()
+			if messageHasTextBlock(msg) {
+				s.readGrouper.SeeText(fmt.Sprint(msg["timestamp"]))
+			}
+			s.mu.Lock()
+			track := HasSurface(s.selected, "editor") || HasSurface(s.selected, "sidebar")
+			s.mu.Unlock()
+			if track {
+				s.tokenRate.EndMessage()
+			}
+		}
+		s.refreshResources(ctx)
+		return nil, nil
+	})
+	s.ext.OnEvent("tool_call", func(_ sdk.Context, data map[string]any) (any, error) {
+		if parent, _ := data["parentToolCallId"].(string); parent != "" {
+			return nil, nil
+		}
+		toolName, _ := data["toolName"].(string)
+		if toolName == "read" {
+			callID, _ := data["toolCallId"].(string)
+			input, _ := data["input"].(map[string]any)
+			s.mu.Lock()
+			asstID := s.currentAsstID
+			s.mu.Unlock()
+			s.readGrouper.SeeRead(ReadItemFromArgs(callID, input), asstID)
+			return nil, nil
+		}
+		s.readGrouper.SeeOther()
+		return nil, nil
+	})
+	s.ext.OnEvent("before_agent_start", func(ctx sdk.Context, data map[string]any) (any, error) {
+		if prompt, _ := data["prompt"].(string); strings.HasPrefix(strings.TrimSpace(prompt), "/skill:") {
+			fields := strings.Fields(strings.TrimSpace(prompt))
+			if len(fields) > 0 {
+				name := strings.TrimPrefix(fields[0], "/skill:")
+				s.mu.Lock()
+				s.loadedSkills[name] = true
+				s.mu.Unlock()
+			}
+		}
+		s.refreshResources(ctx)
+		return nil, nil
+	})
+	s.ext.OnEvent("tool_execution_start", func(ctx sdk.Context, data map[string]any) (any, error) {
+		callID, _ := data["toolCallId"].(string)
+		toolName, _ := data["toolName"].(string)
+		args, _ := data["args"].(map[string]any)
+		if toolName == "read" && args != nil {
+			p, _ := args["path"].(string)
+			if strings.HasSuffix(strings.ToUpper(p), "SKILL.MD") {
+				s.mu.Lock()
+				s.loadedSkills[filepath.Base(filepath.Dir(p))] = true
+				s.mu.Unlock()
+			}
+		}
+		if strings.HasPrefix(toolName, "mcp__") {
+			parts := strings.SplitN(strings.TrimPrefix(toolName, "mcp__"), "__", 2)
+			if len(parts) > 0 && parts[0] != "" {
+				s.mu.Lock()
+				s.activeMCPCalls[callID] = parts[0]
+				s.mcpCallsCount[parts[0]]++
+				s.mu.Unlock()
+			}
+		}
+		return nil, nil
+	})
+	s.ext.OnEvent("tool_execution_end", func(ctx sdk.Context, data map[string]any) (any, error) {
+		callID, _ := data["toolCallId"].(string)
+		isErr, _ := data["isError"].(bool)
+		s.mu.Lock()
+		if srv, ok := s.activeMCPCalls[callID]; ok {
+			delete(s.activeMCPCalls, callID)
+			if isErr {
+				s.mcpErrors[srv] = "tool error"
+			}
+		}
+		s.mu.Unlock()
+		s.refreshResources(ctx)
+		return nil, nil
+	})
+	s.ext.OnEvent("session_info_changed", func(ctx sdk.Context, _ map[string]any) (any, error) {
+		s.refreshState(ctx)
+		return nil, nil
+	})
+	s.ext.OnEvent("agent_settled", func(ctx sdk.Context, _ map[string]any) (any, error) {
+		s.refreshResources(ctx)
+		s.refreshState(ctx)
+		return nil, nil
+	})
+	s.ext.OnEvent("resources_discover", func(ctx sdk.Context, _ map[string]any) (any, error) {
+		s.refreshResources(ctx)
+		s.diag.Set("resource-refresh", "active", "Resources refreshed after discovery.")
+		return nil, nil
+	})
+	s.ext.OnEvent("session_tree", func(ctx sdk.Context, _ map[string]any) (any, error) {
+		s.thinkingFold.Stop()
+		s.mu.Lock()
+		s.currentAsstID = ""
+		s.mu.Unlock()
+		if branch, err := ctx.GetBranch(); err == nil {
+			ReplaySessionReads(s.readGrouper, branch)
+		}
+		s.refreshResources(ctx)
+		s.refreshState(ctx)
+		return nil, nil
+	})
+	s.ext.OnEvent("input", func(ctx sdk.Context, data map[string]any) (any, error) {
+		if !s.owns("editor") || ctx.Mode() != "tui" {
+			return nil, nil
+		}
+		text, _ := data["text"].(string)
+		if !strings.Contains(text, "[image-") {
+			return nil, nil
+		}
+		agentDir, err := resolveAgentDir()
+		if err != nil || agentDir == "" {
+			return nil, nil
+		}
+		store := LoadImagePlaceholderStore(agentDir)
+		existing, _ := data["images"].([]any)
+		newText, newImages, changed := TransformSubmittedImages(text, existing, store)
+		if !changed {
+			return map[string]any{"action": "continue"}, nil
+		}
+		return map[string]any{
+			"action": "transform",
+			"text":   newText,
+			"images": newImages,
+		}, nil
 	})
 	s.ext.OnEvent("model_select", func(ctx sdk.Context, _ map[string]any) (any, error) {
 		s.refreshState(ctx)
@@ -172,14 +378,19 @@ func (s *slateState) wire() {
 		return nil, nil
 	})
 	s.ext.OnSessionShutdown(func(ctx sdk.Context, _ map[string]any) (any, error) {
+		s.thinkingFold.Stop()
+		s.tokenRate.Dispose()
+		s.readGrouper.Reset()
 		s.mu.Lock()
+		s.sessionEpoch++
 		s.working = false
+		s.workingWord = ""
+		s.currentAsstID = ""
 		s.waveStartedAt = time.Time{}
 		s.mu.Unlock()
 		_ = ctx.SetHiddenThinkingLabel("")
 		return nil, nil
 	})
-
 	// Commands
 	s.ext.RegisterCommand("exit", sdk.CommandOptions{
 		Description: "Quit Pi",
@@ -265,48 +476,20 @@ func (s *slateState) wire() {
 		},
 	})
 
+	s.ext.RegisterCommand("dropin", sdk.CommandOptions{
+		Description: "Show pig-slate drop-in status and PiG core capabilities",
+		Handler: func(ctx sdk.Context, _ string) error {
+			s.mu.Lock()
+			sel := append([]string(nil), s.selected...)
+			s.mu.Unlock()
+			msg := fmt.Sprintf("pig-slate (pi-slate %s on PiG) · surfaces: %s · 63 Slate themes · /slate /theme /shortcuts /prompts /logo /exit", SlateVersion, FormatSurfaces(sel))
+			ctx.Notify(msg, "info")
+			return nil
+		},
+	})
+
 	// Register user-configured shortcuts from pi-slate.json if present.
 	s.registerConfiguredShortcuts()
-}
-
-var reservedShortcuts = map[string]bool{
-	"ctrl+a": true, "ctrl+b": true, "ctrl+c": true, "ctrl+d": true,
-	"ctrl+e": true, "ctrl+f": true, "ctrl+g": true, "ctrl+h": true,
-	"ctrl+i": true, "ctrl+j": true, "ctrl+k": true, "ctrl+l": true,
-	"ctrl+m": true, "ctrl+n": true, "ctrl+o": true, "ctrl+p": true,
-	"ctrl+q": true, "ctrl+r": true, "ctrl+s": true, "ctrl+t": true,
-	"ctrl+u": true, "ctrl+v": true, "ctrl+w": true, "ctrl+x": true,
-	"ctrl+y": true, "ctrl+z": true, "ctrl+-": true, "ctrl+]": true,
-	"ctrl+alt+]": true, "ctrl+home": true, "ctrl+end": true,
-	"ctrl+up": true, "ctrl+down": true, "ctrl+left": true, "ctrl+right": true,
-	"ctrl+pageup": true, "ctrl+pagedown": true,
-	"ctrl+shift+up": true, "ctrl+shift+down": true,
-	"ctrl+shift+f": true, "ctrl+shift+g": true,
-	"escape": true, "esc": true, "enter": true, "return": true,
-	"tab": true, "shift+tab": true, "shift+enter": true,
-	"backspace": true, "delete": true, "home": true, "end": true,
-	"pageup": true, "pagedown": true, "up": true, "down": true,
-	"left": true, "right": true,
-}
-
-func isReservedShortcut(key string) bool {
-	norm := strings.ToLower(strings.TrimSpace(key))
-	if norm == "" {
-		return true
-	}
-	return reservedShortcuts[norm]
-}
-
-func isReservedShortcutForAction(id, key string) bool {
-	norm := strings.ToLower(strings.TrimSpace(key))
-	if norm == "" {
-		return true
-	}
-	if IsComposerShortcutAction(id) {
-		// Composer-scoped actions may bind Ctrl+A / Ctrl+C / etc., matching pi-slate 0.4.3.
-		return false
-	}
-	return reservedShortcuts[norm]
 }
 
 func (s *slateState) registerConfiguredShortcuts() {
@@ -348,9 +531,11 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 	s.loadInitialConfig(cfgPath)
 	// Themes are shipped verbatim via pi.themes / piglet.yaml themes: (no writes into user agent/themes).
 	s.mu.Lock()
+	s.sessionEpoch++
 	s.sessionStartedAt = time.Now()
 	s.turnStartedAt = time.Time{}
 	s.lastTurnMs = nil
+	s.currentAsstID = ""
 	s.cwd = ctx.Cwd()
 	s.theme = ctx.UITheme()
 	loadErr := s.loadErr
@@ -365,8 +550,37 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 	}
 	if claudeTools {
 		s.diag.Set("tool-style", "active", "Public tool renderer hook installed (Claude Code style + Slate diff cards).")
+		s.diag.Set("tool-groups", "active", "Consecutive tool cards can be grouped.")
+	}
+	if HasSurface(selected, "tool-cards") {
+		if tools, err := ctx.GetAllTools(); err == nil {
+			expected := []string{"write"}
+			if !claudeTools {
+				expected = append(expected, "read")
+			}
+			var lost []string
+			for _, name := range expected {
+				for _, t := range tools {
+					if t.Name == name && t.Source != "" && t.Source != "pi-slate" && !strings.Contains(t.Source, "pi-slate") {
+						lost = append(lost, name)
+						break
+					}
+				}
+			}
+			if len(lost) > 0 {
+				s.diag.Set("tool-ownership", "fallback", fmt.Sprintf("Host registrations retained for %s; first registration wins.", strings.Join(lost, ", ")))
+			} else {
+				s.diag.Set("tool-ownership", "active", "Selected tool registrations are available.")
+			}
+		} else {
+			s.diag.Set("tool-ownership", "fallback", "Host registrations retained; tool ownership could not be inspected.")
+		}
+	}
+	if branch, err := ctx.GetBranch(); err == nil {
+		ReplaySessionReads(s.readGrouper, branch)
 	}
 
+	s.refreshResources(ctx)
 	s.refreshState(ctx)
 
 	if HasSurface(selected, "header") {
@@ -383,38 +597,36 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 		s.diag.Set("session-notices", "active", "Compact Slate header mounted; native notices retained.")
 	}
 
+	if HasSurface(selected, "footer") {
+		// Match upstream SlateFooter: suppress host footer when 'footer' surface is owned.
+		_ = ctx.SetFooter([]string{})
+	}
+
 	if HasSurface(selected, "editor") {
 		_ = ctx.SetHiddenThinkingLabel("Thought")
-		// PiG's delegated SetEditorComponent suppresses native `/` and `@` autocomplete
-		// (`tui/editor_autocomplete_request.go:54` returns early when `e.forwards()` is true).
-		// Keep PiG's native Editor + Footer intact so both the native D91 Slate frontend
-		// and stock ANSI TUI preserve slash-command and @-file autocomplete hinting;
-		// users can opt into the delegated SlateComposer via PIG_SLATE_CUSTOM_EDITOR=1.
-		if os.Getenv("PIG_SLATE_CUSTOM_EDITOR") == "1" {
-			err := ctx.SetEditorComponent(func(base *sdk.Editor) sdk.EditorComponent {
-				return NewSlateComposer(base, func() ComposerSnapshot {
-					return s.composerSnapshot()
-				}, func(text string) {
-					if err := ctx.CopyToClipboard(text); err == nil {
-						ctx.Notify("Copied prompt to clipboard", "info")
-					}
-				})
+		err := ctx.SetEditorComponent(func(base *sdk.Editor) sdk.EditorComponent {
+			return NewSlateComposer(base, func() ComposerSnapshot {
+				return s.composerSnapshot()
+			}, func(text string) {
+				if err := ctx.CopyToClipboard(text); err == nil {
+					ctx.Notify("Copied prompt to clipboard", "info")
+				}
 			})
-			if err != nil {
-				s.diag.Set("surface-host", "fallback", "Native editor retained; custom editor unavailable in current mode.")
-			} else {
-				s.diag.Set("surface-host", "active", "Delegated SlateComposer mounted (PIG_SLATE_CUSTOM_EDITOR=1).")
-			}
+		})
+		if err != nil {
+			s.diag.Set("surface-host", "fallback", "Native editor retained; custom editor unavailable in current mode.")
 		} else {
-			s.diag.Set("surface-host", "active", "Native editor retained; D91 Slate frontend owns bordered composer, autocomplete hints, and split sidebar.")
+			s.diag.Set("surface-host", "active", "Delegated SlateComposer mounted with native autocomplete.")
 		}
 	}
 
 	if HasSurface(selected, "sidebar") {
 		s.diag.Set("sidebar", "active", "Dashboard available via `/slate sidebar` overlay and fused `pig-slate` native split-rail frontend.")
+		s.diag.Set("sidebar-view", "active", "Split sidebar rail active in fused frontend.")
+		s.diag.Set("dashboard", "active", "Sidebar session telemetry active.")
 	}
 	if HasSurface(selected, "transcript") {
-		s.diag.Set("transcript", "fallback", "Display-only transcript windowing requires the fused `pig-slate` frontend slot.")
+		s.diag.Set("transcript", "active", "Display-only message window mounted in fused frontend.")
 	}
 
 	s.mu.Lock()
@@ -429,7 +641,85 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 			s.theme = theme
 			s.mu.Unlock()
 		})
+		_ = ctx.AddAutocompleteProvider(func(_ sdk.Context, base *sdk.AutocompleteProvider) (*sdk.AutocompleteProvider, error) {
+			return wrapSlateAutocomplete(base), nil
+		})
 	}
+}
+
+func messageHasTextBlock(msg map[string]any) bool {
+	if msg == nil {
+		return false
+	}
+	content, _ := msg["content"].([]any)
+	for _, raw := range content {
+		part, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if part["type"] == "text" {
+			if txt, _ := part["text"].(string); txt != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *slateState) syncWorkingThinkingMessage(ctx sdk.Context) {
+	elapsed := s.thinkingFold.ElapsedMs()
+	if elapsed == nil {
+		return
+	}
+	s.mu.Lock()
+	word := s.workingWord
+	s.mu.Unlock()
+	if word == "" {
+		word = WorkingWords[0]
+	}
+	var ratePtr *float64
+	if r := s.tokenRate.Rate(); r > 0 {
+		ratePtr = &r
+	}
+	text := FormatLiveThinking(word, *elapsed, ratePtr)
+	ctx.SetWorkingMessage(ctx.UITheme().Italic(text))
+}
+
+func (s *slateState) refreshResources(ctx sdk.Context) {
+	var skills, prompts []string
+	if cmds, err := ctx.GetCommands(); err == nil {
+		for _, c := range cmds {
+			switch c.Source {
+			case "skill":
+				skills = append(skills, strings.TrimPrefix(c.Name, "skill:"))
+			case "prompt":
+				prompts = append(prompts, c.Name)
+			}
+		}
+		s.diag.Set("command-catalog", "active", "Public command and skill catalog available.")
+	} else {
+		s.diag.Set("command-catalog", "fallback", "Previous command catalog retained; the host catalog could not be read.")
+	}
+	var regMCP []string
+	if servers, err := ctx.GetMcpServers(); err == nil {
+		for _, sv := range servers {
+			regMCP = append(regMCP, sv.Name)
+		}
+	}
+	trusted, _ := ctx.IsProjectTrusted()
+	agentDir, _ := resolveAgentDir()
+	mcpNames, mcpErr := ResolveMCPConfigSnapshot(agentDir, ctx.Cwd(), trusted, regMCP)
+	if mcpErr != "" {
+		s.diag.Set("mcp-catalog", "fallback", mcpErr+". Check global mcp.json and trusted .pi/mcp.json; use /mcp for validation.")
+	} else {
+		s.diag.Set("mcp-catalog", "active", "Read-only configured state; Pi owns validation and connections.")
+	}
+	s.mu.Lock()
+	s.skills = skills
+	s.prompts = prompts
+	s.mcpServers = mcpNames
+	s.mcpCount = len(mcpNames)
+	s.mu.Unlock()
 }
 
 func (s *slateState) refreshState(ctx sdk.Context) {
@@ -525,22 +815,8 @@ func (s *slateState) composerSnapshot() ComposerSnapshot {
 }
 
 func (s *slateState) savePatch(cfgPath string, patch map[string]any) (SlateConfig, string, error) {
-	// On a fresh install where pi-slate.json does not yet exist, preserve the native
-	// frontend's visible sidebar (`focused: false`) and transcript windowing (`transcript`
-	// surface) unless the patch explicitly overrides them.
-	if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
-		cp := make(map[string]any, len(patch)+2)
-		for k, v := range patch {
-			cp[k] = v
-		}
-		if _, hasFocused := cp["focused"]; !hasFocused {
-			cp["focused"] = false
-		}
-		if _, hasSurfaces := cp["surfaces"]; !hasSurfaces {
-			cp["surfaces"] = toAnySlice(append(slices.Clone(FreshSurfaces), "transcript"))
-		}
-		patch = cp
-	}
+	// Match upstream index.ts saveConfig: merge directly onto LoadConfig(cfgPath).Raw
+	// without flipping focused or mutating surfaces on a fresh install.
 	return SaveConfigPatch(cfgPath, patch)
 }
 
@@ -652,10 +928,11 @@ func (s *slateState) runThemePicker(ctx sdk.Context) error {
 		return ""
 	})
 	res, err := ctx.Custom(picker, sdk.RemoteOverlayOptions{
-		Title:   "Slate Theme",
+		Title:   "Slate themes",
 		Overlay: true,
 		OverlayOptions: &sdk.OverlayOptions{
 			Anchor: "center",
+			Width:  sdk.OverlayCells(88),
 		},
 	})
 	if err != nil {
@@ -696,30 +973,54 @@ func (s *slateState) runThemePicker(ctx sdk.Context) error {
 }
 
 func (s *slateState) runPromptPicker(ctx sdk.Context) error {
+	s.mu.Lock()
+	owner := s.sessionEpoch
+	s.mu.Unlock()
 	cmds, err := ctx.GetCommands()
 	if err != nil {
 		ctx.Notify("Could not read prompt templates", "warning")
 		return nil
 	}
 	var items []PromptItem
+	skipped := 0
 	for _, cmd := range cmds {
 		if cmd.Source != "prompt" {
 			continue
 		}
-		content := "/" + cmd.Name
+		if cmd.SourceInfo.Path == "" {
+			items = append(items, PromptItem{Name: cmd.Name, Description: cmd.Description, Content: "/" + cmd.Name})
+			continue
+		}
+		d, body, rerr := ReadPromptFile(cmd.SourceInfo.Path)
+		if rerr != nil {
+			skipped++
+			continue
+		}
 		desc := cmd.Description
-		if cmd.SourceInfo.Path != "" {
-			if d, body, rerr := ReadPromptFile(cmd.SourceInfo.Path); rerr == nil && body != "" {
-				if desc == "" {
-					desc = d
-				}
-				content = body
-			}
+		if desc == "" {
+			desc = d
+		}
+		content := body
+		if content == "" {
+			content = "/" + cmd.Name
 		}
 		items = append(items, PromptItem{Name: cmd.Name, Description: desc, Content: content})
 	}
+	s.mu.Lock()
+	stale := s.sessionEpoch != owner
+	s.mu.Unlock()
+	if stale {
+		return nil
+	}
+	if skipped > 0 {
+		plural := "s"
+		if skipped == 1 {
+			plural = ""
+		}
+		ctx.Notify(fmt.Sprintf("Skipped %d unreadable prompt template%s.", skipped, plural), "warning")
+	}
 	if len(items) == 0 {
-		ctx.Notify("No prompt templates found", "info")
+		ctx.Notify("No readable prompt templates. Add templates and run /reload.", "info")
 		return nil
 	}
 	picker := NewPromptPicker(items, func() sdk.UITheme { return ctx.UITheme() })
@@ -728,6 +1029,7 @@ func (s *slateState) runPromptPicker(ctx sdk.Context) error {
 		Overlay: true,
 		OverlayOptions: &sdk.OverlayOptions{
 			Anchor: "center",
+			Width:  sdk.OverlayCells(60),
 		},
 	})
 	if err != nil {
@@ -748,6 +1050,12 @@ func (s *slateState) runPromptPicker(ctx sdk.Context) error {
 		}
 		return nil
 	}
+	s.mu.Lock()
+	stale = s.sessionEpoch != owner
+	s.mu.Unlock()
+	if stale {
+		return nil
+	}
 	if text, ok := res.(string); ok && text != "" {
 		ctx.PasteToEditor(text)
 	}
@@ -755,43 +1063,82 @@ func (s *slateState) runPromptPicker(ctx sdk.Context) error {
 }
 
 func (s *slateState) runShortcutsMenu(ctx sdk.Context) error {
-	actions := []struct{ id, label string }{
-		{"sidebar", "Toggle sidebar"},
-		{"theme", "Open theme picker"},
-		{"prompts", "Open prompt picker"},
-		{"pid", "Toggle PID display"},
-		{"effort-border", "Toggle effort border color"},
-		{"density", "Toggle composer density"},
-		{"footer", "Toggle composer metadata"},
-		{"clear-prompt", "Clear prompt"},
-		{"copy-prompt", "Copy prompt"},
-		{"select-all", "Select all"},
-	}
+	cfgPath := s.resolveConfigPath(ctx)
 	s.mu.Lock()
-	cur := s.cfg.Shortcuts
+	owner := s.sessionEpoch
+	ownsEditor := HasSurface(s.selected, "editor")
 	s.mu.Unlock()
-	opts := make([]string, len(actions))
-	for i, a := range actions {
+	cur := LoadConfig(cfgPath).Config.Shortcuts
+	panel := NewShortcutsPanelWithOptions(cur, ownsEditor, func() sdk.UITheme { return ctx.UITheme() }, func(previous, next map[string]any) string {
+		s.mu.Lock()
+		stale := s.sessionEpoch != owner
+		s.mu.Unlock()
+		if stale {
+			return "The session changed. Reopen /shortcuts."
+		}
+		if cfgPath == "" {
+			return "Could not resolve Slate settings path"
+		}
+		cfg, warn, err := SaveConfigPatchFunc(cfgPath, func(raw map[string]any) (map[string]any, string) {
+			merged, errMsg := MergeShortcuts(raw["shortcuts"], previous, next)
+			if errMsg != "" {
+				return nil, errMsg
+			}
+			return map[string]any{"shortcuts": merged}, ""
+		})
+		if err != nil {
+			return fmt.Sprintf("Could not save Slate settings: %v", err)
+		}
+		if warn != "" {
+			return warn
+		}
+		s.mu.Lock()
+		s.cfg = cfg
+		s.mu.Unlock()
+		return ""
+	})
+	res, err := ctx.Custom(panel, sdk.RemoteOverlayOptions{
+		Title:   "Slate shortcuts",
+		Overlay: true,
+		OverlayOptions: &sdk.OverlayOptions{
+			Anchor: "center",
+			Width:  sdk.OverlayCells(88),
+		},
+	})
+	if err == nil {
+		if saved, ok := res.(bool); ok && saved {
+			s.mu.Lock()
+			stillOwner := s.sessionEpoch == owner
+			s.mu.Unlock()
+			if stillOwner {
+				_ = ctx.WaitForIdle()
+				_ = ctx.Reload()
+			}
+		}
+		return nil
+	}
+	opts := make([]string, len(ShortcutActionSpecs))
+	for i, a := range ShortcutActionSpecs {
 		k := "(unbound)"
-		if IsComposerShortcutAction(a.id) {
-			if eff := EffectiveShortcutKeys(cur, a.id); len(eff) > 0 {
+		if IsComposerShortcutAction(a.ID) {
+			if eff := EffectiveShortcutKeys(cur, a.ID); len(eff) > 0 {
 				k = eff[0]
 			}
 		} else if cur != nil {
-			if v, ok := cur[a.id].(string); ok && v != "" {
+			if v, ok := cur[a.ID].(string); ok && v != "" {
 				k = v
 			}
 		}
-		opts[i] = fmt.Sprintf("%s — %s", a.label, k)
+		opts[i] = fmt.Sprintf("%s — %s", a.Label, k)
 	}
-	picked, ok, err := ctx.Select("Slate Shortcuts (changes require /reload)", opts)
-	if err != nil || !ok {
+	picked, ok, serr := ctx.Select("Slate Shortcuts (changes require /reload)", opts)
+	if serr != nil || !ok {
 		return nil
 	}
 	ps, _ := picked.(string)
 	for i, opt := range opts {
 		if opt == ps {
-			keyVal, ok, _ := ctx.Input("Key chord for "+actions[i].label+" (blank to clear, e.g. f8 or alt+c)", "")
+			keyVal, ok, _ := ctx.Input("Key chord for "+ShortcutActionSpecs[i].Label+" (blank to clear, e.g. f8 or alt+c)", "")
 			if !ok {
 				return nil
 			}
@@ -801,23 +1148,29 @@ func (s *slateState) runShortcutsMenu(ctx sdk.Context) error {
 				nextMap[k] = v
 			}
 			if ks == "" {
-				if IsComposerShortcutAction(actions[i].id) {
-					// Explicitly save false so removing a composer default stays disabled.
-					nextMap[actions[i].id] = false
+				if IsComposerShortcutAction(ShortcutActionSpecs[i].ID) {
+					nextMap[ShortcutActionSpecs[i].ID] = false
 				} else {
-					delete(nextMap, actions[i].id)
+					delete(nextMap, ShortcutActionSpecs[i].ID)
 				}
-			} else if isReservedShortcutForAction(actions[i].id, ks) {
+			} else if isReservedShortcutForAction(ShortcutActionSpecs[i].ID, ks) {
 				ctx.Notify(fmt.Sprintf("Shortcut %q is reserved by PiG; choose another key (e.g. f8 or ctrl+shift+s).", ks), "warning")
 				return nil
 			} else {
-				nextMap[actions[i].id] = strings.ToLower(ks)
+				nextMap[ShortcutActionSpecs[i].ID] = strings.ToLower(ks)
 			}
-			s.applyPatch(ctx, map[string]any{"shortcuts": nextMap}, fmt.Sprintf("Shortcut %s saved. Run /reload to apply.", actions[i].id))
+			s.applyPatch(ctx, map[string]any{"shortcuts": nextMap}, fmt.Sprintf("Shortcut %s saved. Run /reload to apply.", ShortcutActionSpecs[i].ID))
 			return nil
 		}
 	}
 	return nil
+}
+
+func wrapSlateAutocomplete(base *sdk.AutocompleteProvider) *sdk.AutocompleteProvider {
+	if base == nil {
+		return nil
+	}
+	return base
 }
 
 func (s *slateState) showSidebarOverlay(ctx sdk.Context) error {
@@ -900,7 +1253,7 @@ func (s *slateState) handleSlateCommand(ctx sdk.Context, args string) error {
 		choice, ok, err := ctx.Select("Slate", []string{
 			"Surfaces", "Density", "Composer metadata", "Sidebar width", "Focused",
 			"PID display", "Effort border color", "Progress indicator", "Message length",
-			"Theme", "Shortcuts", "Sidebar dashboard", "Diagnostics", "Report a bug",
+			"Theme", "Shortcuts", "Diagnostics", "Report a bug",
 		})
 		if err != nil || !ok {
 			return nil
@@ -965,7 +1318,11 @@ func (s *slateState) handleSlateCommand(ctx sdk.Context, args string) error {
 		s.mu.Lock()
 		sel := append([]string(nil), s.selected...)
 		s.mu.Unlock()
-		report := s.diag.Report("1.6.0", sel)
+		piVer, err := sdk.Version()
+		if err != nil || piVer == "" {
+			piVer = "unknown"
+		}
+		report := s.diag.Report(piVer, sel)
 		insp := NewTextInspector("Slate diagnostics", report, func() sdk.UITheme { return ctx.UITheme() })
 		if _, err := ctx.Custom(insp, sdk.RemoteOverlayOptions{Overlay: true, OverlayOptions: &sdk.OverlayOptions{Anchor: "center"}}); err != nil {
 			ctx.Notify(report, "info")
@@ -1053,11 +1410,17 @@ func (s *slateState) handleSlateCommand(ctx sdk.Context, args string) error {
 		s.mu.Lock()
 		cur := s.cfg.SidebarPercent
 		s.mu.Unlock()
+		customLabel := "Custom…"
+		isCustom := cur != nil && *cur != SidebarPercentNarrow && *cur != SidebarPercentMedium && *cur != SidebarPercentWide
+		if isCustom {
+			customLabel = fmt.Sprintf("Custom (%d%%)", *cur)
+		}
 		opts := []string{
 			WithCurrent("Default (20%, up to 40 columns)", cur == nil),
 			WithCurrent("Narrow (minimum)", cur != nil && *cur == SidebarPercentNarrow),
 			WithCurrent("Medium (30%)", cur != nil && *cur == SidebarPercentMedium),
 			WithCurrent("Wide (40%)", cur != nil && *cur == SidebarPercentWide),
+			WithCurrent(customLabel, isCustom),
 		}
 		picked, ok, _ := ctx.Select("Sidebar width", opts)
 		if !ok {
@@ -1075,6 +1438,21 @@ func (s *slateState) handleSlateCommand(ctx sdk.Context, args string) error {
 		case "Wide (40%)":
 			v := SidebarPercentWide
 			p = &v
+		case customLabel:
+			def := "30"
+			if cur != nil && *cur > 0 {
+				def = fmt.Sprintf("%d", *cur)
+			}
+			typed, ok, _ := ctx.Input("Sidebar percent", def)
+			if !ok {
+				return nil
+			}
+			parsedPct, valid := ParseSidebarWidthArg(strings.TrimSpace(fmt.Sprint(typed)))
+			if !valid || parsedPct == nil {
+				ctx.Notify(SlateUsage, "error")
+				return nil
+			}
+			p = parsedPct
 		}
 		var patchVal any
 		if p != nil {
@@ -1090,22 +1468,59 @@ func (s *slateState) handleSlateCommand(ctx sdk.Context, args string) error {
 		}
 		s.applyPatch(ctx, map[string]any{"messageLength": patchVal}, MessageLengthMessage(parsed.MessageLength, parsed.MessageLengthAll))
 	case "message-length-menu":
-		opts := []string{"Default (100)", "50", "200", "All"}
+		s.mu.Lock()
+		cur := s.cfg.MessageLength
+		curAll := s.cfg.MessageLengthAll
+		s.mu.Unlock()
+		customLabel := "Custom…"
+		isCustom := !curAll && cur != nil && *cur != MessageLengthDefault && *cur != MessageLengthShort && *cur != MessageLengthLong
+		if isCustom {
+			customLabel = fmt.Sprintf("Custom (%d)", *cur)
+		}
+		opts := []string{
+			WithCurrent(fmt.Sprintf("Default (%d)", MessageLengthDefault), !curAll && (cur == nil || *cur == MessageLengthDefault)),
+			WithCurrent(fmt.Sprintf("%d", MessageLengthShort), !curAll && cur != nil && *cur == MessageLengthShort),
+			WithCurrent(fmt.Sprintf("%d", MessageLengthLong), !curAll && cur != nil && *cur == MessageLengthLong),
+			WithCurrent("All", curAll),
+			WithCurrent(customLabel, isCustom),
+		}
 		picked, ok, _ := ctx.Select("Message length", opts)
 		if !ok {
 			return nil
 		}
-		switch fmt.Sprint(picked) {
-		case "Default (100)":
+		k := WithoutCurrent(fmt.Sprint(picked))
+		switch k {
+		case fmt.Sprintf("Default (%d)", MessageLengthDefault):
 			s.applyPatch(ctx, map[string]any{"messageLength": nil}, MessageLengthMessage(nil, false))
-		case "50":
-			n := 50
+		case fmt.Sprintf("%d", MessageLengthShort):
+			n := MessageLengthShort
 			s.applyPatch(ctx, map[string]any{"messageLength": n}, MessageLengthMessage(&n, false))
-		case "200":
-			n := 200
+		case fmt.Sprintf("%d", MessageLengthLong):
+			n := MessageLengthLong
 			s.applyPatch(ctx, map[string]any{"messageLength": n}, MessageLengthMessage(&n, false))
 		case "All":
 			s.applyPatch(ctx, map[string]any{"messageLength": "all"}, MessageLengthMessage(nil, true))
+		case customLabel:
+			def := fmt.Sprintf("%d", MessageLengthDefault)
+			if cur != nil {
+				def = fmt.Sprintf("%d", *cur)
+			}
+			typed, ok, _ := ctx.Input("Visible messages", def)
+			if !ok {
+				return nil
+			}
+			val, all, valid := ParseMessageLengthArg(strings.TrimSpace(fmt.Sprint(typed)))
+			if !valid {
+				ctx.Notify(SlateUsage, "error")
+				return nil
+			}
+			var pv any
+			if all {
+				pv = "all"
+			} else if val != nil {
+				pv = *val
+			}
+			s.applyPatch(ctx, map[string]any{"messageLength": pv}, MessageLengthMessage(val, all))
 		}
 	case "theme-menu":
 		return s.runThemePicker(ctx)

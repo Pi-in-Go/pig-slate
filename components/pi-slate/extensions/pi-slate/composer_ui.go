@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -314,6 +315,12 @@ func NewSlateComposer(base *sdk.Editor, snapshot func() ComposerSnapshot, copyFn
 
 // EmbedWorkingStatus tells PiG's host to let Slate render working status in its top border.
 func (c *SlateComposer) EmbedWorkingStatus() bool { return true }
+
+// NativeAutocomplete tells PiG's host to keep its native `/` and `@` autocomplete popups
+// while SlateComposer wraps the editor.
+func (c *SlateComposer) NativeAutocomplete() bool { return true }
+
+var _ sdk.EditorNativeAutocomplete = (*SlateComposer)(nil)
 
 // SetWorkingStatusIndicator receives host working/retry/compaction status updates.
 func (c *SlateComposer) SetWorkingStatusIndicator(status *sdk.EditorStatus) {
@@ -680,92 +687,168 @@ func (p *ThemePickerComponent) currentVariant() *ThemeVariant {
 }
 
 func (p *ThemePickerComponent) Render(width int) []string {
-	if width < 20 {
+	if width < 16 {
 		return nil
 	}
 	th := p.theme()
-	paint := func(s string) string { return th.Fg("border", s) }
 	cur := p.choices[p.selected]
 	title := cur.Label
 	if cur.Family != "" {
 		title = cur.Family + " " + cur.Label
 	}
-	hint := "↑↓ Theme · →/Enter Palettes · Esc Close"
+	// Tiny-terminal compact fallback matching theme-selector.ts.
+	if width < 48 {
+		v := p.currentVariant()
+		vLabel := ""
+		if v != nil {
+			vLabel = v.Label
+		}
+		lines := []string{
+			tui.TruncateToWidth(th.Fg("muted", "Slate themes"), width, "…", true),
+			tui.TruncateToWidth(th.Bold(th.Fg("accent", title))+" · "+vLabel, width, "…", true),
+		}
+		if p.errMsg != "" {
+			lines = append(lines, tui.TruncateToWidth(th.Fg("error", p.errMsg), width, "…", true))
+		}
+		lines = append(lines, tui.TruncateToWidth(th.Fg("dim", "↑↓ Theme · → Palette · Enter Apply · Esc Cancel"), width, "…", true))
+		return lines
+	}
+	paint := func(s string) string { return th.Fg("border", s) }
+	inner := width - 4
+	leftW := (inner - 3) * 48 / 100
+	if leftW < 18 {
+		leftW = 18
+	}
+	rightW := max(12, inner-3-leftW)
+	const bodyRows = 15
+
+	// Build sectioned left rows matching theme-selector.ts + panel-focus.ts.
+	type leftEntry struct {
+		section string
+		idx     int // -1 for section header
+	}
+	var entries []leftEntry
+	lastSec := ""
+	selectedRow := 0
+	for i, c := range p.choices {
+		if c.Section != "" && c.Section != lastSec {
+			entries = append(entries, leftEntry{section: c.Section, idx: -1})
+			lastSec = c.Section
+		}
+		if i == p.selected {
+			selectedRow = len(entries)
+		}
+		entries = append(entries, leftEntry{idx: i})
+	}
+	leftSlots := bodyRows - 1
+	lStart := max(0, min(selectedRow-leftSlots/2, len(entries)-leftSlots))
+	lEnd := min(len(entries), lStart+leftSlots)
+	leftLines := make([]string, 0, bodyRows)
+	leftHdr := fmt.Sprintf("Themes %d/%d", p.selected+1, len(p.choices))
+	leftLines = append(leftLines, tui.TruncateToWidth(th.Fg("muted", leftHdr), leftW, "…", true))
+	showValues := leftW >= 36
+	const valW = 16
+	for i := lStart; i < lEnd; i++ {
+		e := entries[i]
+		if e.idx < 0 {
+			leftLines = append(leftLines, tui.TruncateToWidth(th.Fg("muted", "── "+e.section), leftW, "…", true))
+			continue
+		}
+		c := p.choices[e.idx]
+		sel := e.idx == p.selected
+		marker := "  "
+		if sel {
+			marker = "› "
+		}
+		val := "—"
+		if vi := p.variants[e.idx]; vi >= 0 && vi < len(c.Variants) {
+			val = c.Variants[vi].Label
+		}
+		rowText := c.Label
+		if showValues {
+			avail := max(4, leftW-2-valW-1)
+			lblFit := tui.TruncateToWidth(c.Label, avail, "…", false)
+			valFit := tui.TruncateToWidth(val, valW, "…", false)
+			gap := max(1, leftW-2-tui.VisibleWidth(lblFit)-tui.VisibleWidth(valFit))
+			valStyled := valFit
+			if !sel {
+				valStyled = th.Fg("muted", valFit)
+			}
+			rowText = lblFit + strings.Repeat(" ", gap) + valStyled
+		}
+		cell := tui.TruncateToWidth(marker+rowText, leftW, "…", true)
+		if sel && !p.right {
+			cell = th.Bold(th.Fg("text", cell))
+		} else if sel {
+			cell = th.Fg("text", cell)
+		}
+		leftLines = append(leftLines, cell)
+	}
+	for len(leftLines) < bodyRows {
+		leftLines = append(leftLines, strings.Repeat(" ", leftW))
+	}
+
+	// Build right pane: title, blank line, "Palettes N/M", variant rows.
+	rightLines := make([]string, 0, bodyRows)
+	rightLines = append(rightLines, tui.TruncateToWidth(th.Bold(th.Fg("accent", title)), rightW, "…", true))
+	rightLines = append(rightLines, strings.Repeat(" ", rightW))
+	vIdx := p.variants[p.selected]
+	rightLines = append(rightLines, tui.TruncateToWidth(th.Fg("muted", fmt.Sprintf("Palettes %d/%d", vIdx+1, len(cur.Variants))), rightW, "…", true))
+	vSlots := bodyRows - 3
+	vStart := max(0, min(vIdx-vSlots/2, len(cur.Variants)-vSlots))
+	vEnd := min(len(cur.Variants), vStart+vSlots)
+	for vi := vStart; vi < vEnd; vi++ {
+		v := cur.Variants[vi]
+		sel := vi == vIdx
+		swatch := th.Fg("muted", "▒▒▒▒")
+		if v.Color != "" {
+			swatch = AnsiColor(v.Color, false) + "████" + ansiReset
+		}
+		marker := "  "
+		if sel {
+			marker = "› "
+		}
+		lbl := v.Label
+		if sel && p.right {
+			lbl = th.Bold(th.Fg("text", lbl))
+		} else if sel {
+			lbl = th.Fg("dim", lbl)
+		}
+		cell := marker + swatch + " " + lbl
+		if v.Color != "" && rightW >= 32 {
+			hexStr := th.Fg("dim", v.Color)
+			gap := max(1, rightW-tui.VisibleWidth(cell)-tui.VisibleWidth(hexStr))
+			cell += strings.Repeat(" ", gap) + hexStr
+		}
+		rightLines = append(rightLines, tui.TruncateToWidth(cell, rightW, "…", true))
+	}
+	for len(rightLines) < bodyRows {
+		rightLines = append(rightLines, strings.Repeat(" ", rightW))
+	}
+
+	hint := " ↑↓  Move    →  Palettes    Esc  Close"
 	if p.right {
-		hint = "↑↓ Palette · Enter Save · ←/Esc Back"
+		hint = " ↑↓  Move    Enter  Save    ←  Back"
 	}
-	out := []string{
-		InscribedBorder(" "+th.Bold(th.Fg("accent", "Theme · "+title))+" ", "", width, paint, "┌", "┐"),
-	}
-	inner := width - 2
-	leftW := max(16, inner*42/100)
-	rightW := max(10, inner-leftW-1)
-	maxRows := max(len(p.choices), len(cur.Variants))
-	if maxRows > 18 {
-		maxRows = 18
-	}
-	vStart := 0
-	if p.variants[p.selected] >= maxRows {
-		vStart = p.variants[p.selected] - maxRows + 1
-	}
-
-	for r := 0; r < maxRows; r++ {
-		leftCell := ""
-		if r < len(p.choices) {
-			c := p.choices[r]
-			marker := "  "
-			if r == p.selected {
-				marker = "› "
-			}
-			lbl := marker + c.Label
-			if r == p.selected {
-				if !p.right {
-					lbl = th.Bold(th.Fg("accent", lbl))
-				} else {
-					lbl = th.Fg("text", lbl)
-				}
-			} else {
-				lbl = th.Fg("muted", lbl)
-			}
-			leftCell = tui.TruncateToWidth(lbl, leftW, "…", true)
-		} else {
-			leftCell = strings.Repeat(" ", leftW)
-		}
-
-		rightCell := ""
-		vi := vStart + r
-		if vi < len(cur.Variants) {
-			v := cur.Variants[vi]
-			swatch := th.Fg("muted", "▒▒▒▒")
-			if v.Color != "" {
-				swatch = AnsiColor(v.Color, false) + "████" + ansiReset
-			}
-			marker := "  "
-			if vi == p.variants[p.selected] {
-				marker = "› "
-			}
-			lbl := v.Label
-			if vi == p.variants[p.selected] && p.right {
-				lbl = th.Bold(th.Fg("accent", lbl))
-			} else if vi == p.variants[p.selected] {
-				lbl = th.Fg("text", lbl)
-			} else {
-				lbl = th.Fg("muted", lbl)
-			}
-			cell := marker + swatch + " " + lbl
-			if v.Color != "" && rightW >= 26 {
-				cell += " " + th.Fg("dim", v.Color)
-			}
-			rightCell = tui.TruncateToWidth(cell, rightW, "…", true)
-		} else {
-			rightCell = strings.Repeat(" ", rightW)
-		}
-		out = append(out, paint("│")+leftCell+paint("│")+rightCell+paint("│"))
-	}
+	footerMsg := ""
 	if p.errMsg != "" {
-		out = append(out, FrameRow(" "+th.Fg("error", p.errMsg), width, paint))
+		footerMsg = th.Fg("error", "✕ "+p.errMsg)
 	}
-	out = append(out, InscribedBorder(" "+th.Fg("dim", hint)+" ", "", width, paint, "└", "┘"))
+
+	frameRow := func(content string) string {
+		return paint("│ ") + tui.TruncateToWidth(content, inner, "…", true) + paint(" │")
+	}
+	out := make([]string, 0, bodyRows+7)
+	out = append(out, paint("╭"+strings.Repeat("─", width-2)+"╮"))
+	out = append(out, frameRow(th.Bold("Slate themes")))
+	out = append(out, frameRow(""))
+	for r := range bodyRows {
+		out = append(out, frameRow(leftLines[r]+paint(" │ ")+rightLines[r]))
+	}
+	out = append(out, frameRow(""))
+	out = append(out, frameRow(th.Fg("dim", hint)))
+	out = append(out, frameRow(footerMsg))
+	out = append(out, paint("╰"+strings.Repeat("─", width-2)+"╯"))
 	return out
 }
 
@@ -1085,4 +1168,489 @@ func ReadPromptFile(path string) (string, string, error) {
 		desc = base
 	}
 	return desc, strings.TrimSpace(text), nil
+}
+
+// --- Interactive 2-Pane Shortcuts Panel (port of shortcuts-panel.ts) ---
+
+type ShortcutActionSpec struct {
+	ID      string
+	Section string
+	Label   string
+	Detail  string
+	Command string
+}
+
+var ShortcutActionSpecs = []ShortcutActionSpec{
+	{ID: "sidebar", Section: "Layout", Label: "Toggle sidebar", Detail: "Shows or hides the sidebar.", Command: "/slate focused"},
+	{ID: "prompts", Section: "Pickers", Label: "Prompt picker", Detail: "Opens the prompt picker.", Command: "/prompts"},
+	{ID: "theme", Section: "Pickers", Label: "Theme picker", Detail: "Opens the theme picker.", Command: "/theme"},
+	{ID: "pid", Section: "Display", Label: "Process ID", Detail: "Shows or hides the process ID.", Command: "/slate pid"},
+	{ID: "effort-border", Section: "Display", Label: "Effort border", Detail: "Colors the composer border by effort.", Command: "/slate effort-border"},
+	{ID: "density", Section: "Display", Label: "Spacing", Detail: "Switches comfortable or compact spacing.", Command: "/slate density"},
+	{ID: "footer", Section: "Display", Label: "Composer details", Detail: "Switches standard or minimal composer details.", Command: "/slate footer"},
+	{ID: "clear-prompt", Section: "Composer", Label: "Clear prompt", Detail: "Clears the prompt."},
+	{ID: "copy-prompt", Section: "Composer", Label: "Copy prompt", Detail: "Copies the prompt."},
+	{ID: "select-all", Section: "Composer", Label: "Select all", Detail: "Selects the prompt."},
+}
+
+func FormatShortcutLabel(key string) string {
+	if key == "" {
+		return ""
+	}
+	parts := strings.Split(strings.ToLower(strings.TrimSpace(key)), "+")
+	for i, p := range parts {
+		switch p {
+		case "super":
+			parts[i] = "Cmd/Win"
+		default:
+			if len(p) > 0 {
+				parts[i] = strings.ToUpper(p[:1]) + p[1:]
+			}
+		}
+	}
+	return strings.Join(parts, "+")
+}
+
+type ShortcutsPanelComponent struct {
+	bindings   map[string]any
+	initial    map[string]any
+	selected   int
+	right      bool
+	optionIdx  int // 0 = Record shortcut, 1 = Remove shortcut
+	recording  bool
+	removing   bool
+	removeTok  string
+	removeLbl  string
+	saved      bool
+	errMsg     string
+	ownsEditor bool
+	moved      map[string]ShortcutClassification
+	theme      func() sdk.UITheme
+	onSave     func(previous, next map[string]any) string
+}
+
+func NewShortcutsPanel(initial map[string]any, theme func() sdk.UITheme, onSave func(next map[string]any) string) *ShortcutsPanelComponent {
+	return NewShortcutsPanelWithOptions(initial, true, theme, func(_, next map[string]any) string {
+		if onSave != nil {
+			return onSave(next)
+		}
+		return ""
+	})
+}
+
+func NewShortcutsPanelWithOptions(initial map[string]any, ownsEditor bool, theme func() sdk.UITheme, onSave func(previous, next map[string]any) string) *ShortcutsPanelComponent {
+	cp := make(map[string]any, len(initial))
+	initCp := make(map[string]any, len(initial))
+	for k, v := range initial {
+		cp[k] = v
+		initCp[k] = v
+	}
+	return &ShortcutsPanelComponent{
+		bindings:   cp,
+		initial:    initCp,
+		ownsEditor: ownsEditor,
+		moved:      make(map[string]ShortcutClassification),
+		theme:      theme,
+		onSave:     onSave,
+	}
+}
+
+func (p *ShortcutsPanelComponent) currentKey(id string) string {
+	if IsComposerShortcutAction(id) {
+		if eff := EffectiveShortcutKeys(p.bindings, id); len(eff) > 0 {
+			return eff[0]
+		}
+		return ""
+	}
+	if v, ok := p.bindings[id].(string); ok {
+		return v
+	}
+	return ""
+}
+
+func (p *ShortcutsPanelComponent) actionDisabled(id string) bool {
+	return (id == "prompts" || IsComposerShortcutAction(id)) && !p.ownsEditor
+}
+
+func (p *ShortcutsPanelComponent) classificationFor(id string) (ShortcutClassification, bool) {
+	if p.actionDisabled(id) {
+		return ShortcutClassification{}, false
+	}
+	key := p.currentKey(id)
+	if key == "" {
+		return ShortcutClassification{}, false
+	}
+	if mv, ok := p.moved[id]; ok {
+		return mv, true
+	}
+	res := ClassifyShortcutKey(key, id, p.bindings, p.ownsEditor)
+	if res.Kind == "pi" && IsComposerShortcutAction(id) {
+		if _, has := p.bindings[id]; !has {
+			return ShortcutClassification{Kind: "free", Key: res.Key}, true
+		}
+	}
+	return res, true
+}
+
+func (p *ShortcutsPanelComponent) Render(width int) []string {
+	if width < 16 {
+		return nil
+	}
+	th := p.theme()
+	// Tiny-terminal compact fallback matching shortcuts-panel.ts.
+	if width < 48 {
+		act := ShortcutActionSpecs[p.selected]
+		bound := p.currentKey(act.ID)
+		keyText := "Not set"
+		if bound != "" {
+			keyText = FormatShortcutLabel(bound)
+		}
+		lines := []string{
+			tui.TruncateToWidth(th.Fg("muted", "Slate shortcuts"), width, "…", true),
+			tui.TruncateToWidth(th.Bold(th.Fg("accent", act.Label))+" · "+keyText, width, "…", true),
+		}
+		if p.recording {
+			lines = append(lines, tui.TruncateToWidth(th.Fg("warning", "◌ Press a key…"), width, "…", true))
+		} else if p.removing && bound != "" {
+			lines = append(lines, tui.TruncateToWidth(th.Fg("warning", fmt.Sprintf("▲ Press %s again to remove %s", p.removeLbl, FormatShortcutLabel(bound))), width, "…", true))
+		} else if p.errMsg != "" {
+			lines = append(lines, tui.TruncateToWidth(th.Fg("error", "✕ "+p.errMsg), width, "…", true))
+		} else if p.saved {
+			lines = append(lines, tui.TruncateToWidth(th.Fg("success", "✓ Saved — applies when you close"), width, "…", true))
+		}
+		lines = append(lines, tui.TruncateToWidth(th.Fg("dim", "↑↓ Move · Enter Open · Esc Close"), width, "…", true))
+		return lines
+	}
+	paint := func(s string) string { return th.Fg("border", s) }
+	inner := width - 4
+	leftW := (inner - 3) * 48 / 100
+	if leftW < 18 {
+		leftW = 18
+	}
+	rightW := max(12, inner-3-leftW)
+	const bodyRows = 15
+
+	// Build sectioned left list matching shortcuts-panel.ts.
+	type entry struct {
+		section string
+		idx     int // -1 for section header
+	}
+	var entries []entry
+	lastSec := ""
+	selectedRow := 0
+	for i, a := range ShortcutActionSpecs {
+		if a.Section != "" && a.Section != lastSec {
+			entries = append(entries, entry{section: a.Section, idx: -1})
+			lastSec = a.Section
+		}
+		if i == p.selected {
+			selectedRow = len(entries)
+		}
+		entries = append(entries, entry{idx: i})
+	}
+	keyW := 8
+	for _, a := range ShortcutActionSpecs {
+		if k := p.currentKey(a.ID); k != "" {
+			if w := tui.VisibleWidth(FormatShortcutLabel(k)) + 2; w > keyW {
+				keyW = w
+			}
+		}
+	}
+	leftSlots := bodyRows - 1
+	lStart := max(0, min(selectedRow-leftSlots/2, len(entries)-leftSlots))
+	lEnd := min(len(entries), lStart+leftSlots)
+	leftLines := make([]string, 0, bodyRows)
+	leftLines = append(leftLines, tui.TruncateToWidth(th.Fg("muted", fmt.Sprintf("Actions %d/%d", p.selected+1, len(ShortcutActionSpecs))), leftW, "…", true))
+	for i := lStart; i < lEnd; i++ {
+		e := entries[i]
+		if e.idx < 0 {
+			leftLines = append(leftLines, tui.TruncateToWidth(th.Fg("muted", "── "+e.section), leftW, "…", true))
+			continue
+		}
+		a := ShortcutActionSpecs[e.idx]
+		sel := e.idx == p.selected
+		marker := "  "
+		if sel {
+			marker = "› "
+		}
+		bound := p.currentKey(a.ID)
+		kTxt := th.Fg("muted", "—")
+		if sel && p.recording {
+			kTxt = th.Fg("warning", "●")
+		} else if bound != "" {
+			lbl := FormatShortcutLabel(bound)
+			if !sel {
+				kTxt = th.Fg("accent", lbl)
+			} else {
+				kTxt = lbl
+			}
+		}
+		avail := max(4, leftW-2-keyW-1)
+		lblFit := tui.TruncateToWidth(a.Label, avail, "…", false)
+		gap := max(1, leftW-2-tui.VisibleWidth(lblFit)-tui.VisibleWidth(kTxt)-1)
+		row := tui.TruncateToWidth(marker+lblFit+strings.Repeat(" ", gap)+kTxt+" ", leftW, "…", true)
+		if sel && !p.right {
+			row = th.Bold(th.Fg("text", row))
+		} else if sel {
+			row = th.Fg("text", row)
+		}
+		leftLines = append(leftLines, row)
+	}
+	for len(leftLines) < bodyRows {
+		leftLines = append(leftLines, strings.Repeat(" ", leftW))
+	}
+
+	// Build right detail pane matching shortcuts-panel.ts.
+	act := ShortcutActionSpecs[p.selected]
+	bound := p.currentKey(act.ID)
+	chip := th.Fg("muted", "Not set")
+	if p.recording {
+		chip = th.Fg("warning", "Press a key…")
+	} else if bound != "" {
+		chip = th.Bold(th.Fg("accent", FormatShortcutLabel(bound)))
+	}
+	rightLines := make([]string, 0, bodyRows)
+	rightLines = append(rightLines, tui.TruncateToWidth(th.Bold(th.Fg("accent", act.Label)), rightW, "…", true))
+	rightLines = append(rightLines, tui.TruncateToWidth(th.Fg("text", act.Detail), rightW, "…", true))
+	rightLines = append(rightLines, strings.Repeat(" ", rightW))
+	if act.Command != "" {
+		rightLines = append(rightLines, tui.TruncateToWidth(th.Fg("dim", act.Command), rightW, "…", true))
+	} else {
+		rightLines = append(rightLines, strings.Repeat(" ", rightW))
+	}
+	rightLines = append(rightLines, strings.Repeat(" ", rightW))
+	rightLines = append(rightLines, tui.TruncateToWidth("Shortcut  "+chip, rightW, "…", true))
+
+	recMarker := "› "
+	remMarker := "  "
+	if bound != "" && p.optionIdx == 1 {
+		recMarker = "  "
+		remMarker = "› "
+	}
+	recRow := recMarker + "Record shortcut"
+	if p.right && p.optionIdx == 0 {
+		recRow = th.Bold(th.Fg("text", recRow))
+	}
+	rightLines = append(rightLines, tui.TruncateToWidth(recRow, rightW, "…", true))
+	if bound != "" {
+		remRow := remMarker + "Remove shortcut"
+		if p.right && p.optionIdx == 1 {
+			remRow = th.Bold(th.Fg("text", remRow))
+		}
+		rightLines = append(rightLines, tui.TruncateToWidth(remRow, rightW, "…", true))
+	} else {
+		rightLines = append(rightLines, strings.Repeat(" ", rightW))
+	}
+
+	var statusLine string
+	switch {
+	case p.removing && bound != "":
+		statusLine = "  " + th.Fg("warning", fmt.Sprintf("▲ Press %s again to remove %s", p.removeLbl, FormatShortcutLabel(bound)))
+	case p.recording:
+		cancelHint := "Esc cancels"
+		if runtime.GOOS == "darwin" {
+			cancelHint += " · F-keys may need fn"
+		}
+		statusLine = "  " + th.Fg("dim", cancelHint)
+	case p.actionDisabled(act.ID):
+		statusLine = "  " + th.Fg("error", "✕ Needs the editor surface")
+	default:
+		if cls, ok := p.classificationFor(act.ID); ok {
+			switch cls.Kind {
+			case "free":
+				statusLine = "  " + th.Fg("success", "● "+cls.StatusText())
+			case "pi":
+				statusLine = "  " + th.Fg("warning", "▲ "+cls.StatusText())
+			case "moved":
+				statusLine = "  " + th.Fg("accent", "↺ "+cls.StatusText())
+			default:
+				statusLine = "  " + th.Fg("error", "✕ "+cls.StatusText())
+			}
+		} else {
+			statusLine = "  " + th.Fg("muted", "○ Not set")
+		}
+	}
+	rightLines = append(rightLines, tui.TruncateToWidth(statusLine, rightW, "…", true))
+	for len(rightLines) < bodyRows {
+		rightLines = append(rightLines, strings.Repeat(" ", rightW))
+	}
+
+	hint := " ↑↓  Move    →  Open    Esc  Close"
+	if p.recording {
+		hint = " Esc  Cancel"
+	} else if p.removing {
+		hint = fmt.Sprintf(" %s  Confirm    Esc  Cancel", p.removeLbl)
+	} else if p.right {
+		hint = " ↑↓  Move    Enter  Select    ←  Back"
+	}
+	footerMsg := ""
+	if p.errMsg != "" {
+		footerMsg = th.Fg("error", "✕ "+p.errMsg)
+	} else if p.saved {
+		footerMsg = th.Fg("success", "✓ Saved — applies when you close")
+	}
+	borderPaint := paint
+	if p.recording {
+		borderPaint = func(s string) string { return th.Fg("accent", s) }
+	}
+	frameRow := func(content string) string {
+		return borderPaint("│ ") + tui.TruncateToWidth(content, inner, "…", true) + borderPaint(" │")
+	}
+	out := make([]string, 0, bodyRows+7)
+	out = append(out, borderPaint("╭"+strings.Repeat("─", width-2)+"╮"))
+	out = append(out, frameRow(th.Bold("Slate shortcuts")))
+	out = append(out, frameRow(""))
+	for r := range bodyRows {
+		out = append(out, frameRow(leftLines[r]+paint(" │ ")+rightLines[r]))
+	}
+	out = append(out, frameRow(""))
+	out = append(out, frameRow(th.Fg("dim", hint)))
+	out = append(out, frameRow(footerMsg))
+	out = append(out, borderPaint("╰"+strings.Repeat("─", width-2)+"╯"))
+	return out
+}
+
+func (p *ShortcutsPanelComponent) applyBindings(next map[string]any, moved *ShortcutClassification, actID string) bool {
+	if p.onSave != nil {
+		if errMsg := p.onSave(p.bindings, next); errMsg != "" {
+			p.errMsg = errMsg
+			return false
+		}
+	}
+	p.bindings = next
+	delete(p.moved, actID)
+	if moved != nil {
+		p.moved[actID] = *moved
+	}
+	p.saved = true
+	p.errMsg = ""
+	return true
+}
+
+func (p *ShortcutsPanelComponent) HandleInput(data string) (sdk.RemoteComponentResult, error) {
+	if tui.IsKeyRelease(data) {
+		return sdk.RemoteComponentResult{}, nil
+	}
+	act := ShortcutActionSpecs[p.selected]
+	if p.recording {
+		if tui.MatchesKey(data, tui.Key.Escape) {
+			p.recording = false
+			p.errMsg = ""
+			return sdk.RemoteComponentResult{}, nil
+		}
+		keyName := parseRecordedKeyName(data)
+		cls := ClassifyShortcutKey(keyName, act.ID, p.bindings, p.ownsEditor)
+		if !cls.Allowed() {
+			p.errMsg = cls.StatusText()
+			p.recording = false
+			return sdk.RemoteComponentResult{}, nil
+		}
+		next := make(map[string]any, len(p.bindings)+len(cls.Owners)+1)
+		for k, v := range p.bindings {
+			next[k] = v
+		}
+		next[act.ID] = cls.Key
+		var moved *ShortcutClassification
+		if cls.Kind == "moved" {
+			for _, owner := range cls.Owners {
+				next[owner] = false
+			}
+			c := cls
+			moved = &c
+		}
+		p.recording = false
+		p.applyBindings(next, moved, act.ID)
+		return sdk.RemoteComponentResult{}, nil
+	}
+	if p.removing {
+		tok := normalizeKeyDataForRemoval(data)
+		if tok != "" && tok == p.removeTok {
+			p.removing = false
+			p.removeTok = ""
+			p.removeLbl = ""
+			next := make(map[string]any, len(p.bindings)+1)
+			for k, v := range p.bindings {
+				next[k] = v
+			}
+			if IsComposerShortcutAction(act.ID) {
+				next[act.ID] = false
+			} else {
+				delete(next, act.ID)
+			}
+			if p.applyBindings(next, nil, act.ID) {
+				p.optionIdx = 0
+			}
+			return sdk.RemoteComponentResult{}, nil
+		}
+		p.removing = false
+		p.removeTok = ""
+		p.removeLbl = ""
+		if tui.MatchesKey(data, tui.Key.Escape) {
+			return sdk.RemoteComponentResult{}, nil
+		}
+		return sdk.RemoteComponentResult{}, nil
+	}
+	switch {
+	case tui.MatchesKey(data, tui.Key.Escape), tui.MatchesKey(data, tui.Key.Ctrl("c")):
+		if p.right && !tui.MatchesKey(data, tui.Key.Ctrl("c")) {
+			p.right = false
+			p.optionIdx = 0
+			return sdk.RemoteComponentResult{}, nil
+		}
+		return sdk.RemoteComponentResult{Done: true, Value: p.saved}, nil
+	case tui.MatchesKey(data, tui.Key.Left), data == "h":
+		p.right = false
+		p.optionIdx = 0
+	case tui.MatchesKey(data, tui.Key.Right), data == "l":
+		p.right = true
+		p.optionIdx = 0
+	case tui.MatchesKey(data, tui.Key.Up), data == "k":
+		if !p.right {
+			p.selected = (p.selected - 1 + len(ShortcutActionSpecs)) % len(ShortcutActionSpecs)
+			p.optionIdx = 0
+		} else if p.currentKey(act.ID) != "" {
+			p.optionIdx = (p.optionIdx + 1) % 2
+		}
+	case tui.MatchesKey(data, tui.Key.Down), data == "j":
+		if !p.right {
+			p.selected = (p.selected + 1) % len(ShortcutActionSpecs)
+			p.optionIdx = 0
+		} else if p.currentKey(act.ID) != "" {
+			p.optionIdx = (p.optionIdx + 1) % 2
+		}
+	case tui.MatchesKey(data, tui.Key.Backspace), tui.MatchesKey(data, tui.Key.Delete):
+		if p.currentKey(act.ID) != "" {
+			tok := normalizeKeyDataForRemoval(data)
+			p.removing = true
+			p.removeTok = tok
+			p.removeLbl = removalKeyLabel(tok)
+			p.errMsg = ""
+		}
+	case tui.MatchesKey(data, tui.Key.Enter):
+		if !p.right {
+			p.right = true
+			p.optionIdx = 0
+			return sdk.RemoteComponentResult{}, nil
+		}
+		if p.optionIdx == 1 && p.currentKey(act.ID) != "" {
+			tok := normalizeKeyDataForRemoval(data)
+			p.removing = true
+			p.removeTok = tok
+			p.removeLbl = removalKeyLabel(tok)
+			p.errMsg = ""
+			return sdk.RemoteComponentResult{}, nil
+		}
+		if !p.actionDisabled(act.ID) {
+			p.recording = true
+			p.errMsg = ""
+		}
+	}
+	return sdk.RemoteComponentResult{}, nil
+}
+
+func parseRecordedKeyName(data string) string {
+	if k, ok := tui.ParseKey(data); ok && k != "" {
+		return strings.ToLower(string(k))
+	}
+	return ""
 }

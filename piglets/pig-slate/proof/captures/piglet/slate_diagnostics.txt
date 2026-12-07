@@ -1,0 +1,40 @@
+
+    ▄▄▄▄  ▄▄▄▄    v0.9.0+1.7.0
+   ▄▀▀▀▀▄▄▀▀▀▀▄   escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  Press ctrl+o to show full startup help and loaded resources.
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  PiG can explain its own features and look up its docs. Ask it how to use or extend PiG.
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+    ▀▀▀▀▀▀▀▀▀▀
+
+
+────────────────────┌ Slate diagnostics ──────────────────────────────────── Esc close · ↑↓ scroll ┐────────────────────
+ Extensions         │ Slate 0.4.3 · Pi 1.7.0 (PiG Go port)                                         │
+ pi-slate           │ Selected surfaces: editor, sidebar, tool-cards                               │
+────────────────────│                                                                              │────────────────────
+                    │ Optional presentation features (not MCP/server health):                      │
+                    │ command-catalog: active — Public command and skill catalog available.        │
+                    │ dashboard: active — Sidebar session telemetry active.                        │
+                    │ mcp-catalog: active — Read-only configured state; Pi owns validation and co… │
+                    │ resource-refresh: active — Resources refreshed after discovery.              │
+                    │ sidebar: active — Dashboard available via `/slate sidebar` overlay and fuse… │
+                    │ sidebar-view: active — Split sidebar rail active in fused frontend.          │
+                    │ surface-host: active — Delegated SlateComposer mounted with native autocomp… │
+                    │ tool-groups: active — Consecutive tool cards can be grouped.                 │
+                    │ tool-ownership: active — Selected tool registrations are available.          │
+                    │ tool-style: active — Public tool renderer hook installed (Claude Code style… │
+                    │                                                                              │
+                    │ Fallbacks preserve native behavior; no preferences are changed. /reload ret… │
+                    │ MCP is configuration-only in Slate. Use /mcp for validation and live connec… │
+                    └──────────────────────────────────────────────────────────────────────────────┘
+
+
+
+
+
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────── ctx 0% ┐
+│ ›                                                                                                                    │
+│                                                                                                                      │
+└ work ──────────────────────────────────────────────────────────────────────────────────── claude-sonnet-5.5 · medium ┘
+/private/tmp/fleet-parity/pig-slate/work
+$0.000 (sub) 0.0%/1.0M (auto)                                                                 claude-sonnet-5.5 • medium

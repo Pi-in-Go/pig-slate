@@ -338,15 +338,29 @@ func LoadConfig(configPath string) ParsedConfig {
 // SaveConfigPatch atomically merges patch into pi-slate.json while preserving
 // unknown keys and mirroring composerMetadata <-> footer.
 func SaveConfigPatch(configPath string, patch map[string]any) (SlateConfig, string, error) {
+	return SaveConfigPatchFunc(configPath, func(_ map[string]any) (map[string]any, string) {
+		return patch, ""
+	})
+}
+
+// SaveConfigPatchFunc atomically reads the latest pi-slate.json, invokes patchFn
+// with the on-disk raw object (for multi-session merge safety), merges the returned
+// changes while preserving unknown keys and mirroring composerMetadata <-> footer,
+// and writes the file atomically. Matches upstream index.ts saveConfig.
+func SaveConfigPatchFunc(configPath string, patchFn func(raw map[string]any) (map[string]any, string)) (SlateConfig, string, error) {
 	latest := LoadConfig(configPath)
 	if latest.Error != "" {
 		return latest.Config, latest.Error, nil
 	}
-	merged := make(map[string]any, len(latest.Raw)+len(patch)+2)
+	changes, warn := patchFn(latest.Raw)
+	if warn != "" {
+		return latest.Config, warn, nil
+	}
+	merged := make(map[string]any, len(latest.Raw)+len(changes)+2)
 	for k, v := range latest.Raw {
 		merged[k] = v
 	}
-	for k, v := range patch {
+	for k, v := range changes {
 		if v == nil {
 			delete(merged, k)
 		} else {

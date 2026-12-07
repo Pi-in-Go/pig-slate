@@ -65,7 +65,7 @@ func TestSlateFrontendSplitSidebarAndTranscriptGrouping(t *testing.T) {
 		t.Fatalf("Apply failed: %v", err)
 	}
 	plain := tui.StripTerminalSequences(buf.String())
-	for _, want := range []string{"2 tool calls", "CONTEXT", "42%", "42.0k / 100.0k", "CACHE", "demo", "hello slate", "$0.120"} {
+	for _, want := range []string{"2 tool calls", "CONTEXT", "42%", "42k/100k", "CACHE", "SPEED", "MCP", "Skills", "Prompts", "demo", "hello slate", "$0.12"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("rendered frame missing %q:\n%s", want, plain)
 		}
@@ -427,7 +427,7 @@ func TestSlateFrontendMarkdownCodeBlocksDiffsAndToolGroupToggle(t *testing.T) {
 		"• bullet item", "Tip", "Keep it clean", "go", "func hello() string {",
 		"app.go", "-oldLine()", "+newLine()",
 		"Heads up toast", "Pick mode", "Fast",
-		"▸ 2 tool calls",
+		"read 2 files",
 	} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("frame missing %q:\n%s", want, plain)
@@ -447,8 +447,8 @@ func TestSlateFrontendMarkdownCodeBlocksDiffsAndToolGroupToggle(t *testing.T) {
 		t.Fatalf("expected Ctrl+E to toggle tool groups when editor empty")
 	}
 	expandedPlain := tui.StripTerminalSequences(strings.Join(s.buildFrameLinesLocked(), "\n"))
-	if !strings.Contains(expandedPlain, "▾ 2 tool calls") || !strings.Contains(expandedPlain, "alpha output line") {
-		t.Fatalf("expected Ctrl+E to expand grouped tool output:\n%s", expandedPlain)
+	if !strings.Contains(expandedPlain, "read 2 files") || !strings.Contains(expandedPlain, "a.go") || !strings.Contains(expandedPlain, "b.go") {
+		t.Fatalf("expected Ctrl+E to expand grouped read files:\n%s", expandedPlain)
 	}
 }
 
@@ -857,8 +857,8 @@ func TestP2KeysScrollAnchoringCodeWrapNoColorAndOverlayWorking(t *testing.T) {
 	}
 	defer func() { _ = sess.Close() }()
 	s := sess.(*session)
-	if s.prefs.Focused {
-		t.Fatalf("expected default Focused=false so split sidebar renders on wide viewports")
+	if !s.prefs.Focused {
+		t.Fatalf("expected default Focused=true matching upstream pi-slate fresh-install default")
 	}
 
 	// Kitty key release must be ignored.

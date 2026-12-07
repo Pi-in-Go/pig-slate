@@ -1,6 +1,7 @@
 package pislate
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
@@ -20,12 +21,13 @@ const (
 )
 
 type DiffRow struct {
-	Kind      string // "context" | "add" | "remove" | "meta"
-	Text      string
-	OldLine   int
-	NewLine   int
-	NoNewline bool
-	Emphasis  [][2]int // rune index spans [start, end)
+	Kind        string // "context" | "add" | "remove" | "meta"
+	Text        string
+	Highlighted string // ANSI-styled line from host highlighter (optional)
+	OldLine     int
+	NewLine     int
+	NoNewline   bool
+	Emphasis    [][2]int // rune index spans [start, end)
 }
 
 type DiffPair struct {
@@ -240,15 +242,26 @@ func splitMinWidthFromEnv() int {
 // RenderDiffCard renders a Slate split or unified diff card with theme-derived RGB tints
 // and word-level emphasis, matching diff-renderer.ts.
 func RenderDiffCard(patch, kind string, expanded bool, width int, themeName string) []string {
+	return RenderDiffCardWithHighlight(patch, "", kind, expanded, width, themeName, nil)
+}
+
+// RenderDiffCardWithHighlight renders a Slate split or unified diff card with optional
+// language-aware syntax highlighting via hl (defaults to sdk.HighlightCode when path != "" and hl == nil).
+func RenderDiffCardWithHighlight(patch, path, kind string, expanded bool, width int, themeName string, hl HighlightFunc) []string {
 	if width <= 0 {
 		return nil
 	}
 	rows := PatchRows(patch)
 	EmphasizeRows(rows)
+	if path != "" {
+		if hl == nil {
+			hl = sdk.HighlightCode
+		}
+		highlightDiffRows(rows, path, hl)
+	}
 	colors := DiffColorsForTheme(themeName)
 	splitMin := splitMinWidthFromEnv()
 	split := kind == "edit" && width >= splitMin
-
 	adds, removes, maxLine := 0, 0, 1
 	for _, r := range rows {
 		if r.Kind == "add" {
@@ -295,6 +308,60 @@ func RenderDiffCard(patch, kind string, expanded bool, width int, themeName stri
 		wordBG := colors.AddWordBG
 		if r.Kind == "remove" {
 			wordBG = colors.RemoveWordBG
+		}
+		if r.Highlighted != "" {
+			spans := parseHighlightedLine(r.Highlighted)
+			var out strings.Builder
+			runeOff := 0
+			for _, sp := range spans {
+				runes := []rune(sp.text)
+				end := runeOff + len(runes)
+				fg := sp.sgr
+				if fg == "" {
+					fg = AnsiColor(colors.FG, false)
+				}
+				if len(r.Emphasis) == 0 {
+					out.WriteString(ansiReset + AnsiColor(baseBG, true) + fg + sp.text)
+					runeOff = end
+					continue
+				}
+				// Split span at emphasis boundaries.
+				bounds := []int{runeOff, end}
+				for _, em := range r.Emphasis {
+					if em[0] > runeOff && em[0] < end {
+						bounds = append(bounds, em[0])
+					}
+					if em[1] > runeOff && em[1] < end {
+						bounds = append(bounds, em[1])
+					}
+				}
+				// Sort & dedup bounds (tiny slice, insertion sort).
+				for i := 1; i < len(bounds); i++ {
+					for j := i; j > 0 && bounds[j-1] > bounds[j]; j-- {
+						bounds[j-1], bounds[j] = bounds[j], bounds[j-1]
+					}
+				}
+				for i := 0; i < len(bounds)-1; i++ {
+					from, to := bounds[i], bounds[i+1]
+					if from >= to {
+						continue
+					}
+					emph := false
+					for _, em := range r.Emphasis {
+						if from >= em[0] && from < em[1] {
+							emph = true
+							break
+						}
+					}
+					bg := baseBG
+					if emph {
+						bg = wordBG
+					}
+					out.WriteString(ansiReset + AnsiColor(bg, true) + fg + string(runes[from-runeOff:to-runeOff]))
+				}
+				runeOff = end
+			}
+			return out.String()
 		}
 		if len(r.Emphasis) == 0 {
 			return AnsiColor(baseBG, true) + AnsiColor(colors.FG, false) + r.Text
@@ -677,7 +744,19 @@ func InstallClaudeToolStyle(ext *sdk.Extension) {
 					if themeName == "" {
 						themeName = SlateDefaultTheme
 					}
-					return RenderDiffCard(sum.Patch, toolName, opts.Expanded, width, themeName), nil
+					diffW := width
+					if diffW > 4 {
+						diffW -= 2
+					}
+					filePath := ""
+					if rc.Args != nil {
+						if p, ok := rc.Args["path"].(string); ok && p != "" {
+							filePath = p
+						} else if p, ok := rc.Args["file_path"].(string); ok && p != "" {
+							filePath = p
+						}
+					}
+					return RenderDiffCardWithHighlight(sum.Patch, filePath, toolName, opts.Expanded, diffW, themeName, sdk.HighlightCode), nil
 				}
 				if opts.Expanded {
 					var parts []string
@@ -877,4 +956,142 @@ func ReadResultLines(group *ReadGroup, expanded bool) []string {
 		out[i] = "  " + it.Path + it.Range
 	}
 	return out
+}
+
+// IsHiddenRead reports whether id is a non-lead follower in a consecutive read group.
+func IsHiddenRead(group *ReadGroup, id string) bool {
+	return group != nil && group.LeadID != id
+}
+
+// ReadItemFromArgs builds a ReadItem from tool arguments (path/file_path, offset, limit).
+func ReadItemFromArgs(id string, args map[string]any) ReadItem {
+	raw := ""
+	if args != nil {
+		if p, ok := args["path"].(string); ok {
+			raw = p
+		} else if p, ok := args["file_path"].(string); ok {
+			raw = p
+		}
+	}
+	rng := ""
+	if args != nil && (args["offset"] != nil || args["limit"] != nil) {
+		start := 1
+		if f, ok := args["offset"].(float64); ok {
+			start = int(f)
+		} else if n, ok := args["offset"].(int); ok {
+			start = n
+		}
+		if f, ok := args["limit"].(float64); ok {
+			rng = fmt.Sprintf(":%d-%d", start, start+int(f)-1)
+		} else if n, ok := args["limit"].(int); ok {
+			rng = fmt.Sprintf(":%d-%d", start, start+n-1)
+		} else {
+			rng = fmt.Sprintf(":%d", start)
+		}
+	}
+	return ReadItem{ID: id, Path: DiffText(raw), Range: rng}
+}
+
+// ReplaySessionReads hydrates a ReadGrouper from a session branch, matching read-group.ts.
+func ReplaySessionReads(g *ReadGrouper, entries []sdk.BranchEntry) {
+	g.Reset()
+	for _, entry := range entries {
+		if entry.Type != "message" {
+			continue
+		}
+		if entry.Role == "user" {
+			g.SeeOther()
+			continue
+		}
+		if entry.Role != "assistant" {
+			continue
+		}
+		msgID := entry.ID
+		if entry.Content != "" {
+			g.SeeText(msgID)
+		}
+		for _, tc := range entry.ToolCalls {
+			if tc.Name == "read" {
+				var args map[string]any
+				if tc.Args != "" {
+					_ = json.Unmarshal([]byte(tc.Args), &args)
+				}
+				g.SeeRead(ReadItemFromArgs(tc.ID, args), msgID)
+			} else {
+				g.SeeOther()
+			}
+		}
+	}
+}
+
+// InstallReadToolRenderer wires ReadGrouper into tool rendering for toolStyle=='default'
+// (matching upstream read.ts).
+func InstallReadToolRenderer(ext *sdk.Extension, grouper *ReadGrouper) {
+	ext.ToolRenderer(func(toolName string, next func() *sdk.ToolRenderers) *sdk.ToolRenderers {
+		if toolName != "read" {
+			return next()
+		}
+		return &sdk.ToolRenderers{
+			Shell: sdk.ToolRenderShellSelf,
+			Call: func(ctx sdk.Context, args map[string]any, rc sdk.ToolRenderContext, width int) ([]string, error) {
+				if width <= 0 {
+					return nil, nil
+				}
+				grp := grouper.GroupFor(rc.ToolCallID)
+				if !rc.IsError && IsHiddenRead(grp, rc.ToolCallID) {
+					return nil, nil
+				}
+				th := ctx.UITheme()
+				fallback := ReadItemFromArgs(rc.ToolCallID, args)
+				var label string
+				if rc.IsError {
+					label = ReadCallText(nil, fallback)
+				} else {
+					label = ReadCallText(grp, fallback)
+				}
+				tone := "toolTitle"
+				if rc.IsError {
+					tone = "error"
+				}
+				rest := ""
+				if len(label) > 4 {
+					rest = label[4:]
+				}
+				line := th.Fg(tone, th.Bold("read")) + th.Fg("accent", rest)
+				return []string{tui.TruncateToWidth(line, width, "…", false)}, nil
+			},
+			Result: func(ctx sdk.Context, res sdk.ToolRenderResult, opts sdk.ToolRenderResultOptions, rc sdk.ToolRenderContext, width int) ([]string, error) {
+				if width <= 0 {
+					return nil, nil
+				}
+				th := ctx.UITheme()
+				grp := grouper.GroupFor(rc.ToolCallID)
+				if rc.IsError {
+					txt := extractToolRenderText(res)
+					if txt == "" {
+						txt = "Read failed"
+					}
+					out := []string{th.Fg("error", DiffText(txt))}
+					if !IsHiddenRead(grp, rc.ToolCallID) {
+						for _, ln := range ReadResultLines(grp, opts.Expanded) {
+							out = append(out, th.Fg("muted", ln))
+						}
+					}
+					return out, nil
+				}
+				if IsHiddenRead(grp, rc.ToolCallID) {
+					return nil, nil
+				}
+				lines := ReadResultLines(grp, opts.Expanded)
+				if len(lines) == 0 {
+					return nil, nil
+				}
+				out := make([]string, len(lines))
+				for i, ln := range lines {
+					out[i] = th.Fg("muted", ln)
+				}
+				return out, nil
+			},
+		}
+	})
 }
