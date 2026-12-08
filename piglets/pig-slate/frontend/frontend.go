@@ -533,11 +533,14 @@ type session struct {
 	imagePeekNum        string
 	copiedFeedback      string
 	copiedFeedbackUntil time.Time
+	revealedPaste       *revealedPasteState
+	revealedPasteText   string
 
 	// Sidebar interactive state, resources, resize drag, inspector modal.
 	resources        sidebarResources
 	resourcesLoaded  bool
 	resourcesCwd     string
+	resourcesTrusted bool
 	resourcesAt      time.Time
 	loadedSkills     map[string]bool
 	mcpAct           *mcpActivityTracker
@@ -1123,6 +1126,11 @@ func (s *session) handleMouseEventLocked(me mouseEvent) bool {
 			}
 		}
 	}
+	if me.kind == "press" && me.button == "left" && s.editorDockHeight > 0 && me.y >= s.editorDockStartRow && me.y < s.editorDockStartRow+s.editorDockHeight {
+		if s.handleComposerClickLocked(me.x, me.y) {
+			return true
+		}
+	}
 
 	return false
 }
@@ -1343,11 +1351,13 @@ func (s *session) Apply(frame fe.Frame) error {
 				cwd = filepath.Join(home, cwd[2:])
 			}
 		}
-		if !s.resourcesLoaded || s.resourcesCwd != cwd || now.Sub(s.resourcesAt) > 5*time.Second {
+		projectTrusted := footerHasProjectTrust(s.footer)
+		if !s.resourcesLoaded || s.resourcesCwd != cwd || s.resourcesTrusted != projectTrusted || now.Sub(s.resourcesAt) > 5*time.Second {
 			agentDir, _ := sdk.AgentDir()
-			s.resources = loadSidebarResources(agentDir, cwd, s.loadedSkills)
+			s.resources = loadSidebarResources(agentDir, cwd, projectTrusted, s.loadedSkills)
 			s.resourcesLoaded = true
 			s.resourcesCwd = cwd
+			s.resourcesTrusted = projectTrusted
 			s.resourcesAt = now
 		}
 	}

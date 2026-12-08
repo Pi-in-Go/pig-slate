@@ -529,6 +529,72 @@ func TestParitySelectorToastAndAutocompleteColumns(t *testing.T) {
 	}
 }
 
+func TestParityComposerPasteClickToggleAndExpandedCopy(t *testing.T) {
+	var edits []fe.Edit
+	s, buf, _ := openTestSession(t, 120, 40, `{"focused": true}`, func(e fe.Edit) {
+		edits = append(edits, e)
+	})
+	pastes := map[int]string{1: "line1\nline2\nline3"}
+	initial := "see [paste #1 +3 lines] here"
+	if err := s.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "ed", Index: 0, Node: fe.Editor{
+				Text:     initial,
+				Cursor:   len(initial),
+				Sendable: true,
+				Pastes:   pastes,
+			}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "footer", Index: 1, Node: fe.Footer{Cwd: "~/work", Model: "claude-sonnet-5.5"}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Copy expands [paste #1 +3 lines] to the pasted body (OSC 52).
+	buf.Reset()
+	if !s.HandleInput("\x03") {
+		t.Fatalf("expected Ctrl+C to copy prompt")
+	}
+	if got := expandPasteMarkers(initial, pastes); got != "see line1\nline2\nline3 here" {
+		t.Fatalf("expandPasteMarkers = %q, want expanded body", got)
+	}
+
+	// Left-click inside [paste #1 +3 lines] expands it via env.Edit.
+	clickRow := s.editorDockStartRow + 1
+	clickCol := 4 + len("see [paste")
+	clickSGR := "\x1b[<0;" + itoa(clickCol+1) + ";" + itoa(clickRow+1) + "M"
+	if !s.HandleInput(clickSGR) {
+		t.Fatalf("expected click on [paste #1] token to be handled")
+	}
+	if len(edits) != 1 || edits[0].Text != "line1\nline2\nline3" {
+		t.Fatalf("expected paste expansion edit, got %+v", edits)
+	}
+
+	// Apply the expanded buffer and click again inside the revealed range to collapse back.
+	expanded := "see line1\nline2\nline3 here"
+	if err := s.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Update, Region: fe.RegionDock, ID: "ed", Node: fe.Editor{
+				Text:     expanded,
+				Cursor:   edits[0].Cursor,
+				Sendable: true,
+				Pastes:   pastes,
+			}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	clickRow = s.editorDockStartRow + 1
+	clickCol = 4 + len("see lin")
+	clickSGR = "\x1b[<0;" + itoa(clickCol+1) + ";" + itoa(clickRow+1) + "M"
+	if !s.HandleInput(clickSGR) {
+		t.Fatalf("expected second click on revealed paste body to collapse it")
+	}
+	if len(edits) != 2 || edits[1].Text != "[paste #1 +3 lines]" {
+		t.Fatalf("expected paste collapse edit back to token, got %+v", edits)
+	}
+}
+
 func itoa(n int) string {
 	return strconv.Itoa(n)
 }

@@ -3,9 +3,13 @@ package frontend
 import (
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 
+	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 	fe "github.com/MichaelKinsy/PiG/extensions/sdk/frontend"
+	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
 	ternfe "github.com/MichaelKinsy/pigpen/piglets/pig-tern/frontend"
 	"github.com/stencil-hq/tern-sdk/go/tern"
 	"github.com/stencil-hq/tern-sdk/go/tern/ui"
@@ -40,6 +44,7 @@ func newSlateNativeFrontend() fe.Frontend {
 				Head:    ui.T("pig-slate"),
 				Nodes:   slateSideRegionNodes,
 			},
+			FooterFilter: slateFooterFilter,
 			StructuredTranscript: fe.StructuredTranscriptOptions{
 				Toasts:         true,
 				AssistantTurns: true,
@@ -436,5 +441,63 @@ func slateSideRegionNodes(ctx ternfe.SideRegionContext) []tern.Element {
 		})
 	}
 
+	cwd := strings.TrimSpace(f.Cwd)
+	if strings.HasPrefix(cwd, "~/") {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			cwd = filepath.Join(home, cwd[2:])
+		}
+	}
+	agentDir, _ := sdk.AgentDir()
+	res := loadSidebarResources(agentDir, cwd, footerHasProjectTrust(&f), nil)
+	var resPairs []ui.Pair
+	if len(res.MCP) > 0 {
+		names := make([]string, 0, len(res.MCP))
+		for _, m := range res.MCP {
+			names = append(names, m.Name)
+		}
+		resPairs = append(resPairs, ui.Pair{K: ui.T("MCP"), V: ui.T(strings.Join(names, ", "))})
+	}
+	if len(res.Skills) > 0 {
+		names := make([]string, 0, len(res.Skills))
+		for _, sk := range res.Skills {
+			names = append(names, sk.Name)
+		}
+		resPairs = append(resPairs, ui.Pair{K: ui.T("Skills"), V: ui.T(strings.Join(names, ", "))})
+	}
+	if len(res.Prompts) > 0 {
+		names := make([]string, 0, len(res.Prompts))
+		for _, pr := range res.Prompts {
+			names = append(names, pr.Name)
+		}
+		resPairs = append(resPairs, ui.Pair{K: ui.T("Prompts"), V: ui.T(strings.Join(names, ", "))})
+	}
+	if len(resPairs) > 0 {
+		els = append(els, ui.KV{
+			Common: ui.Common{Key: "resources", Role: "slate.sidebar.resources"},
+			Items:  resPairs,
+		})
+	}
+
 	return els
+}
+
+// slateFooterFilter strips pi-slate's internal project-trust bridge status from
+// Footer.ExtensionStatuses before pig-tern renders the bottom status strip.
+// Hook contexts (SideRegionContext) still receive the unfiltered Footer.
+func slateFooterFilter(f fe.Footer) fe.Footer {
+	if len(f.ExtensionStatuses) == 0 {
+		return f
+	}
+	cleaned := make([]string, 0, len(f.ExtensionStatuses))
+	for _, raw := range f.ExtensionStatuses {
+		plain := strings.TrimSpace(tui.StripTerminalSequences(raw))
+		if plain == statusValProjectTrusted || strings.HasPrefix(plain, "pi-slate:trust=") {
+			continue
+		}
+		if plain != "" {
+			cleaned = append(cleaned, raw)
+		}
+	}
+	f.ExtensionStatuses = cleaned
+	return f
 }

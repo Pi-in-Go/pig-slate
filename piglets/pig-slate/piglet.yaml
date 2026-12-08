@@ -20,6 +20,12 @@ skills: []
 discovery:
   extensions: [user, workspace]
   skills: [user, workspace]
+contextFiles: trusted-only
+projectTrust:
+  paths:
+    - .pi/mcp.json
+    - .pi/skills
+    - .pi/prompts
 settings:
   quietStartup: false
   startupNoticeStyle: framed

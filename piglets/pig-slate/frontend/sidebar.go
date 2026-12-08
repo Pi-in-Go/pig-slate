@@ -243,8 +243,25 @@ func configuredMcpEnabled(raw any) *bool {
 	return &t
 }
 
-// loadSidebarResources discovers MCP servers, skills, and prompts from agentDir and cwd.
-func loadSidebarResources(agentDir, cwd string, loadedSkills map[string]bool) sidebarResources {
+const statusValProjectTrusted = "pi-slate:trust=trusted"
+
+// footerHasProjectTrust reports whether the pi-slate extension published an
+// explicit trusted project status from sdk.Context.ProjectTrustState().
+func footerHasProjectTrust(f *fe.Footer) bool {
+	if f == nil {
+		return false
+	}
+	for _, st := range f.ExtensionStatuses {
+		if strings.TrimSpace(tui.StripTerminalSequences(st)) == statusValProjectTrusted {
+			return true
+		}
+	}
+	return false
+}
+
+// loadSidebarResources discovers MCP servers, skills, and prompts from agentDir
+// and (when projectTrusted is true) project-local .pi/.pig directories under cwd.
+func loadSidebarResources(agentDir, cwd string, projectTrusted bool, loadedSkills map[string]bool) sidebarResources {
 	var res sidebarResources
 
 	// 1. MCP servers: global (<agentDir>/mcp.json) + project (<cwd>/.pi/mcp.json and <cwd>/.pig/mcp.json)
@@ -265,7 +282,7 @@ func loadSidebarResources(agentDir, cwd string, loadedSkills map[string]bool) si
 			}{cfg: v, source: "global"}
 		}
 	}
-	if cwd != "" {
+	if projectTrusted && cwd != "" {
 		for _, rel := range []string{filepath.Join(".pi", "mcp.json"), filepath.Join(".pig", "mcp.json")} {
 			pServers, pErr := parseMcpFile(filepath.Join(cwd, rel))
 			if pErr != "" {
@@ -337,7 +354,7 @@ func loadSidebarResources(agentDir, cwd string, loadedSkills map[string]bool) si
 	if agentDir != "" {
 		scanSkills(filepath.Join(agentDir, "skills"), "user")
 	}
-	if cwd != "" {
+	if projectTrusted && cwd != "" {
 		scanSkills(filepath.Join(cwd, ".pi", "skills"), "project")
 		scanSkills(filepath.Join(cwd, ".pig", "skills"), "project")
 	}
@@ -386,7 +403,7 @@ func loadSidebarResources(agentDir, cwd string, loadedSkills map[string]bool) si
 	if agentDir != "" {
 		scanPrompts(filepath.Join(agentDir, "prompts"), "user")
 	}
-	if cwd != "" {
+	if projectTrusted && cwd != "" {
 		scanPrompts(filepath.Join(cwd, ".pi", "prompts"), "project")
 		scanPrompts(filepath.Join(cwd, ".pig", "prompts"), "project")
 	}

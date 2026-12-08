@@ -2,6 +2,9 @@ package frontend
 
 import (
 	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -383,5 +386,61 @@ func TestTernMidRunFallbackHandsOverToANSI(t *testing.T) {
 	// Original Env.Fallback must not have fired because Slate's ANSI fallback took over cleanly.
 	if fbs := host.Fallbacks(); len(fbs) != 0 {
 		t.Fatalf("unexpected outer Env.Fallback calls: %v", fbs)
+	}
+}
+
+func TestTernNativeFooterFilterHidesTrustStatusAndSidebarLoadsTrustedProjectEntries(t *testing.T) {
+	agentDir := t.TempDir()
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, ".pi", "skills", "proj-skill"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".pi", "mcp.json"), []byte(`{"mcpServers":{"projSrv":{"command":"p","enabled":true}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".pi", "skills", "proj-skill", "SKILL.md"), []byte("# Skill\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	host := terntest.NewHost(t)
+	host.OpenReady(Frontend(), map[string]string{
+		"PIG_CODING_AGENT_DIR": agentDir,
+		"PI_CODING_AGENT_DIR":  agentDir,
+	})
+
+	ops := host.ApplyOps(
+		fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionDock,
+			ID:     "footer",
+			Index:  0,
+			Node: fe.Footer{
+				Cwd:               repo,
+				Model:             "claude-sonnet-4",
+				ExtensionStatuses: []string{statusValProjectTrusted, "visible-status"},
+			},
+		},
+	)
+
+	// Status strip must not contain the internal trust bridge token, while keeping other statuses.
+	rawJSON, err := json.Marshal(ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rawJSON), statusValProjectTrusted) || strings.Contains(string(rawJSON), "pi-slate:trust") {
+		t.Fatalf("Tern output leaked internal trust status token:\n%s", string(rawJSON))
+	}
+	if !strings.Contains(string(rawJSON), "visible-status") {
+		t.Fatalf("Tern output dropped unrelated extension status:\n%s", string(rawJSON))
+	}
+
+	// Side region still receives unfiltered Footer and loads trusted project entries.
+	resNode := terntest.NodeByID(ops, "layer.side.resources")
+	if resNode == nil {
+		t.Fatalf("expected layer.side.resources node for trusted project, ops=%s", string(rawJSON))
+	}
+	resJSON, _ := json.Marshal(resNode)
+	if !strings.Contains(string(resJSON), "projSrv") || !strings.Contains(string(resJSON), "proj-skill") {
+		t.Fatalf("expected trusted project MCP & skill in Tern sidebar, got %s", string(resJSON))
 	}
 }

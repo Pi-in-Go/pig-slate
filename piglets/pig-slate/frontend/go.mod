@@ -6,7 +6,7 @@ go 1.26.0
 require github.com/MichaelKinsy/PiG/extensions/sdk v0.9.0
 
 require (
-	github.com/MichaelKinsy/pigpen/piglets/pig-tern/frontend v0.0.0-20261207090807-395cf2c3ce22
+	github.com/MichaelKinsy/pigpen/piglets/pig-tern/frontend v0.0.0-20261207131459-4613f950066d
 	github.com/stencil-hq/tern-sdk/go/tern v0.2.1-0.20261123044329-25444b122bfb
 )
 

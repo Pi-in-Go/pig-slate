@@ -706,9 +706,10 @@ func (s *slateState) refreshResources(ctx sdk.Context) {
 			regMCP = append(regMCP, sv.Name)
 		}
 	}
-	trusted, _ := ctx.IsProjectTrusted()
+	trusted := isProjectExplicitlyTrusted(ctx)
 	agentDir, _ := resolveAgentDir()
 	mcpNames, mcpErr := ResolveMCPConfigSnapshot(agentDir, ctx.Cwd(), trusted, regMCP)
+	publishTrustStatus(ctx, trusted)
 	if mcpErr != "" {
 		s.diag.Set("mcp-catalog", "fallback", mcpErr+". Check global mcp.json and trusted .pi/mcp.json; use /mcp for validation.")
 	} else {

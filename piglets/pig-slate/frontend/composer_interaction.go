@@ -445,7 +445,7 @@ func (s *session) handleComposerInputLocked(data string) bool {
 
 	// Copy-prompt shortcut (never lets Ctrl+C wipe a non-empty prompt).
 	if matchesAnyKey(data, copyKeys) && ed.Text != "" {
-		s.copyToClipboardWithFeedbackLocked(ed.Text)
+		s.copyToClipboardWithFeedbackLocked(expandPasteMarkers(ed.Text, ed.Pastes))
 		_ = s.paintLocked()
 		return true
 	}
@@ -509,4 +509,176 @@ func (s *session) handleComposerInputLocked(data string) bool {
 	}
 
 	return false
+}
+
+// revealedPasteState tracks a single expanded [paste #N] body in the composer
+// so a second click on the revealed range collapses it back to its token
+// (upstream composer-selection.ts:122-257).
+type revealedPasteState struct {
+	id       int
+	token    string
+	body     string
+	startU16 int
+	endU16   int
+}
+
+// expandPasteMarkers expands [paste #N ...] tokens using ed.Pastes when copying
+// the prompt, matching upstream editor.getExpandedText() (composer-selection.ts:226).
+func expandPasteMarkers(text string, pastes map[int]string) string {
+	if len(pastes) == 0 || !strings.Contains(text, "[paste #") {
+		return text
+	}
+	return rePasteToken.ReplaceAllStringFunc(text, func(tok string) string {
+		m := rePasteToken.FindStringSubmatch(tok)
+		if len(m) != 2 {
+			return tok
+		}
+		id, err := strconv.Atoi(m[1])
+		if err != nil {
+			return tok
+		}
+		if body, ok := pastes[id]; ok {
+			return body
+		}
+		return tok
+	})
+}
+
+// handleComposerClickLocked handles left-clicks inside the composer box:
+// clears whole-prompt selection and toggles collapsed [paste #N] expansion
+// via fe.Editor.Pastes and env.Edit (upstream composer-selection.ts:234-325).
+func (s *session) handleComposerClickLocked(x, y int) bool {
+	ed, hasEd := s.findEditorLocked()
+	if !hasEd || s.env.Edit == nil {
+		return false
+	}
+	if s.editorSelected {
+		s.editorSelected = false
+		_ = s.paintLocked()
+	}
+	// Determine clicked character offset inside the composer content area.
+	// Layout: row 0 is top border, rows 1..N are content ("│ › " = 4 cols).
+	relRow := y - s.editorDockStartRow - 1
+	if relRow < 0 {
+		return false
+	}
+	sbW := s.sidebarWidthLocked()
+	mainW := s.cols - sbW
+	if mainW < 10 {
+		mainW = s.cols
+	}
+	contentW := max(1, mainW-6) // │ + 3-col prefix + content + │
+	relCol := x - 4
+	if relCol < 0 {
+		relCol = 0
+	}
+
+	clickU16, ok := composerClickOffsetUTF16(ed.Text, contentW, s.editorScrollOffset+relRow, relCol)
+	if !ok {
+		return false
+	}
+
+	// Ranges are only valid for the exact buffer that produced them. Never collapse edited text.
+	if s.revealedPaste != nil && s.revealedPasteText != ed.Text {
+		s.revealedPaste = nil
+		s.revealedPasteText = ""
+	}
+	if rp := s.revealedPaste; rp != nil && clickU16 >= rp.startU16 && clickU16 <= rp.endU16 {
+		s.revealedPaste = nil
+		s.revealedPasteText = ""
+		s.env.Edit(fe.Edit{
+			From:   rp.startU16,
+			To:     rp.endU16,
+			Text:   rp.token,
+			Cursor: rp.startU16 + utf16Len(rp.token),
+			Len:    utf16Len(ed.Text),
+		})
+		return true
+	}
+
+	if len(ed.Pastes) == 0 || !strings.Contains(ed.Text, "[paste #") {
+		return false
+	}
+	for _, loc := range rePasteToken.FindAllStringSubmatchIndex(ed.Text, -1) {
+		if len(loc) < 4 {
+			continue
+		}
+		startU16 := utf16Len(ed.Text[:loc[0]])
+		endU16 := utf16Len(ed.Text[:loc[1]])
+		if clickU16 < startU16 || clickU16 > endU16 {
+			continue
+		}
+		id, err := strconv.Atoi(ed.Text[loc[2]:loc[3]])
+		if err != nil {
+			continue
+		}
+		body, exists := ed.Pastes[id]
+		if !exists {
+			continue
+		}
+		token := ed.Text[loc[0]:loc[1]]
+		nextText := ed.Text[:loc[0]] + body + ed.Text[loc[1]:]
+		s.revealedPaste = &revealedPasteState{
+			id:       id,
+			token:    token,
+			body:     body,
+			startU16: startU16,
+			endU16:   startU16 + utf16Len(body),
+		}
+		s.revealedPasteText = nextText
+		s.env.Edit(fe.Edit{
+			From:   startU16,
+			To:     endU16,
+			Text:   body,
+			Cursor: startU16 + utf16Len(body),
+			Len:    utf16Len(ed.Text),
+		})
+		return true
+	}
+	return false
+}
+
+// composerClickOffsetUTF16 maps a visual (row, col) in the soft-wrapped editor
+// text to a UTF-16 offset in text.
+func composerClickOffsetUTF16(text string, contentW, targetRow, targetCol int) (int, bool) {
+	if contentW < 1 || targetRow < 0 {
+		return 0, false
+	}
+	row := 0
+	col := 0
+	u16 := 0
+	for _, r := range text {
+		if row == targetRow && col >= targetCol {
+			return u16, true
+		}
+		if r == '\n' {
+			if row == targetRow {
+				return u16, true
+			}
+			row++
+			col = 0
+			u16++
+			continue
+		}
+		rw := tui.VisibleWidth(string(r))
+		if rw <= 0 {
+			rw = 1
+		}
+		if col+rw > contentW && col > 0 {
+			if row == targetRow {
+				return u16, true
+			}
+			row++
+			col = 0
+		}
+		if row == targetRow && col <= targetCol && targetCol < col+rw {
+			return u16, true
+		}
+		col += rw
+		u16 += utf16.RuneLen(r)
+	}
+	if row == targetRow {
+		return u16, true
+	}
+	return 0, false
 }
