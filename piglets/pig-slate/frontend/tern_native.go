@@ -35,7 +35,8 @@ func newSlateNativeFrontend() fe.Frontend {
 				Version: slateBrandVersion,
 				Welcome: slateWelcomeNode,
 			},
-			ToolMapper: slateToolMapper,
+			ToolMapper:  slateToolMapper,
+			ToolGrouper: slateToolGrouper(),
 			SideRegion: &ternfe.SideRegion{
 				Side:    ui.SideRight,
 				Variant: ui.OverlayEdge,
@@ -44,7 +45,13 @@ func newSlateNativeFrontend() fe.Frontend {
 				Head:    ui.T("pig-slate"),
 				Nodes:   slateSideRegionNodes,
 			},
-			FooterFilter: slateFooterFilter,
+			WorkingRenderer:     slateWorkingRenderer,
+			TurnReceipt:         slateTurnReceipt,
+			DockHeader:          &ternfe.DockHeader{Role: "slate.dock.header", Nodes: slateDockHeaderNodes},
+			OverlayMapper:       slateOverlayMapper,
+			ToastMapper:         slateToastMapper,
+			AssistantTurnFooter: slateAssistantTurnFooter,
+			FooterFilter:        slateFooterFilter,
 			StructuredTranscript: fe.StructuredTranscriptOptions{
 				Toasts:         true,
 				AssistantTurns: true,
@@ -500,4 +507,325 @@ func slateFooterFilter(f fe.Footer) fe.Footer {
 	}
 	f.ExtensionStatuses = cleaned
 	return f
+}
+
+// slateToolGrouper folds consecutive non-expanded, non-diff tool calls into a
+// single collapsible Slate group node, matching frontend.go:1851-1958 and
+// upstream extensions/pi-slate/read-group.ts:16-60 / tool-groups.ts:61-83.
+// Consecutive read-only runs render as "Read · N files"; mixed runs render as
+// "Done" / "Running" / "Failed" with "N tool calls".
+func slateToolGrouper() *ternfe.ToolGrouper {
+	return &ternfe.ToolGrouper{
+		Match: func(tool fe.ToolCard) (string, bool) {
+			if tool.Expanded || tool.Diff != nil {
+				return "", false
+			}
+			if tool.Name == "read" {
+				return "read", true
+			}
+			return "tool", true
+		},
+		MinRun: 2,
+		Build: func(leaderID, key string, entries []ternfe.ToolGroupEntry) (tern.WireNode, bool) {
+			if len(entries) < 2 {
+				return tern.WireNode{}, false
+			}
+			failed := 0
+			running := false
+			body := make([]tern.WireNode, 0, len(entries))
+			for i, e := range entries {
+				switch e.Tool.Status {
+				case fe.ToolError:
+					failed++
+				case fe.ToolPending, fe.ToolRunning:
+					running = true
+				}
+				var spans []any
+				if key == "read" {
+					spans = []any{
+						map[string]any{"t": "Read", "s": "accent"},
+						map[string]any{"t": " " + formatReadItemArg(e.Tool), "s": "mono"},
+					}
+				} else {
+					label := claudeToolNames[e.Tool.Name]
+					if label == "" {
+						label = e.Tool.Name
+					}
+					arg := claudeToolArgsSummary(e.Tool.Name, e.Tool.Arguments, e.Tool.Header)
+					spans = []any{map[string]any{"t": label, "s": "accent"}}
+					if arg != "" {
+						spans = append(spans, map[string]any{"t": " " + arg, "s": "mono"})
+					}
+				}
+				body = append(body, tern.WireNode{
+					ID: fmt.Sprintf("%s.m%d", leaderID, i),
+					K:  tern.KindText,
+					P:  map[string]any{"spans": spans},
+				})
+			}
+
+			status := string(fe.ToolDone)
+			badge := map[string]any{"text": "done", "tone": "success"}
+			if failed > 0 {
+				status = string(fe.ToolError)
+				badge = map[string]any{"text": fmt.Sprintf("%d failed", failed), "tone": "error"}
+			} else if running {
+				status = string(fe.ToolRunning)
+				badge = map[string]any{"text": "running", "tone": "info"}
+			}
+
+			role := "slate.group.tools"
+			name := "tool"
+			title := "Done"
+			if running && failed == 0 {
+				title = "Running"
+			} else if failed > 0 {
+				title = "Failed"
+			}
+			target := fmt.Sprintf("%d tool calls", len(entries))
+			if failed > 0 {
+				target += fmt.Sprintf(" · %d failed", failed)
+			}
+			if key == "read" {
+				role = "slate.group.read"
+				name = "read"
+				title = "Read"
+				target = fmt.Sprintf("%d files", len(entries))
+			}
+
+			return tern.WireNode{
+				ID: leaderID,
+				K:  tern.KindTool,
+				P: map[string]any{
+					"role":        role,
+					"name":        name,
+					"title":       title,
+					"target":      target,
+					"targetKind":  "text",
+					"status":      status,
+					"badges":      []any{badge},
+					"collapsible": true,
+					"collapsed":   true,
+				},
+				C: body,
+			}, true
+		},
+	}
+}
+
+// slateWorkingRenderer draws Slate's working row with spinner, elapsed timer,
+// and interruptible Stop button wired to Env.Interrupt (matching
+// frontend.go:3065-3069 and upstream working-wave.ts / working-words.ts).
+func slateWorkingRenderer(ctx ternfe.WorkingContext) (tern.Element, bool) {
+	msg := strings.TrimSpace(tui.StripTerminalSequences(ctx.Working.Message))
+	if msg == "" {
+		msg = "Working"
+	}
+	tone := ui.Tone("")
+	if ctx.Working.Kind == fe.WorkingRetry {
+		tone = ui.ToneWarning
+	}
+	children := []tern.Element{
+		ui.Spinner{
+			Common: ui.Common{Key: "spin", Role: "slate.working.spinner", Tone: tone},
+			Style:  ui.SpinnerBraille,
+			Label:  ui.T(msg),
+		},
+	}
+	if !ctx.StartedAt.IsZero() {
+		children = append(children, ui.Elapsed{
+			Common: ui.Common{Key: "elapsed", Role: "slate.working.elapsed"},
+			Format: ui.ElapsedShort,
+		})
+	}
+	if ctx.Interrupt != nil {
+		interrupt := ctx.Interrupt
+		children = append(children, ui.Button{
+			Common: ui.Common{
+				Key:     "stop",
+				Role:    "slate.working.stop",
+				Tone:    ui.ToneError,
+				Title:   "Stop (esc)",
+				OnClick: func(*tern.Action) { interrupt() },
+			},
+			Text:    "Stop",
+			Keys:    []string{"escape"},
+			Variant: ui.ButtonQuiet,
+			Size:    ui.SizeSM,
+		})
+	}
+	return ui.Row{
+		Common:   ui.Common{Key: ctx.ID, Role: "slate.working"},
+		Align:    ui.AlignCenter,
+		Gap:      ui.GapSM,
+		Children: children,
+	}, true
+}
+
+// slateTurnReceipt renders Slate's post-turn receipt ("Worked for Ns • HH:MM")
+// in the dock once idle, matching frontend.go:1972 and upstream
+// extensions/pi-slate/turn-completion.ts:16.
+func slateTurnReceipt(ctx ternfe.TurnReceiptContext) (tern.Element, bool) {
+	if ctx.Duration <= 0 && ctx.EndedAt.IsZero() {
+		return nil, false
+	}
+	durText := sidebarDuration(ctx.Duration.Milliseconds())
+	label := "Worked for " + durText
+	if !ctx.EndedAt.IsZero() {
+		label += " • " + ctx.EndedAt.Format("15:04")
+	}
+	return ui.Text{
+		Common: ui.Common{Key: "receipt", Role: "slate.receipt"},
+		Spans:  []ui.Span{{T: label, S: "dim"}},
+	}, true
+}
+
+// slateDockHeaderNodes renders Slate's composer-top metadata strip above the
+// native editor: workspace/branch, context usage %, and model/thinking when
+// footer telemetry is available (matching frontend.go:3087-3145).
+func slateDockHeaderNodes(ctx ternfe.DockHeaderContext) []tern.Element {
+	if !ctx.HasFooter {
+		return nil
+	}
+	f := ctx.Footer
+	var spans []ui.Span
+	addSep := func() {
+		if len(spans) > 0 {
+			spans = append(spans, ui.Span{T: " · ", S: "dim"})
+		}
+	}
+	if cwd := strings.TrimSpace(f.Cwd); cwd != "" {
+		proj := filepath.Base(cwd)
+		if proj != "" && proj != "." && proj != string(filepath.Separator) {
+			spans = append(spans, ui.Span{T: proj, S: "accent"})
+			if br := strings.TrimSpace(f.GitBranch); br != "" {
+				spans = append(spans, ui.Span{T: " / " + br, S: "muted"})
+			}
+		}
+	}
+	if !f.ContextUsage.Unknown && f.ContextUsage.ContextWindow > 0 {
+		addSep()
+		spans = append(spans, ui.Span{
+			T: fmt.Sprintf("ctx %d%%", int(math.Round(f.ContextUsage.Percent))),
+			S: "dim",
+		})
+	}
+	model := strings.TrimSpace(f.Model)
+	if strings.TrimSpace(f.Routed.Model) != "" {
+		model = strings.TrimSpace(f.Routed.Model)
+	}
+	if model != "" {
+		addSep()
+		spans = append(spans, ui.Span{T: model, S: "muted"})
+	}
+	thinking := strings.TrimSpace(f.ThinkingLevel)
+	if strings.TrimSpace(f.Routed.ThinkingLevel) != "" {
+		thinking = strings.TrimSpace(f.Routed.ThinkingLevel)
+	}
+	if thinking != "" {
+		addSep()
+		spans = append(spans, ui.Span{T: thinking, S: "dim"})
+	}
+	if len(spans) == 0 {
+		return nil
+	}
+	return []tern.Element{
+		ui.Text{
+			Common: ui.Common{Key: "meta", Role: "slate.dock.meta"},
+			Spans:  spans,
+		},
+	}
+}
+
+// slateOverlayMapper maps capturing non-View overlays (such as /theme, /prompts,
+// /shortcuts, /slate diagnostics) to a native Tern card with real Confirm (Enter)
+// and Close (Esc) buttons wired to OverlayContext.Confirm / OverlayContext.Dismiss.
+func slateOverlayMapper(ctx ternfe.OverlayContext) (tern.Element, bool) {
+	if ctx.Overlay.NonCapturing {
+		return nil, false
+	}
+	bodyLines := make([]string, 0, len(ctx.Overlay.Lines))
+	for _, raw := range ctx.Overlay.Lines {
+		bodyLines = append(bodyLines, tui.StripTerminalSequences(raw))
+	}
+	bodyText := strings.TrimSpace(strings.Join(bodyLines, "\n"))
+	var children []tern.Element
+	if bodyText != "" {
+		children = append(children, ui.Code{
+			Common: ui.Common{Key: "body", Role: "slate.overlay.body"},
+			Lang:   "text",
+			Text:   bodyText,
+		})
+	}
+	var buttons []tern.Element
+	if ctx.Confirm != nil {
+		confirm := ctx.Confirm
+		buttons = append(buttons, ui.Button{
+			Common: ui.Common{
+				Key:     "confirm",
+				Role:    "slate.overlay.confirm",
+				Tone:    ui.ToneAccent,
+				OnClick: func(*tern.Action) { confirm() },
+			},
+			Text: "Confirm",
+		})
+	}
+	if ctx.Dismiss != nil {
+		dismiss := ctx.Dismiss
+		buttons = append(buttons, ui.Button{
+			Common: ui.Common{
+				Key:     "close",
+				Role:    "slate.overlay.close",
+				OnClick: func(*tern.Action) { dismiss() },
+			},
+			Text:    "Close",
+			Variant: ui.ButtonQuiet,
+		})
+	}
+	if len(buttons) > 0 {
+		children = append(children, ui.Row{
+			Common:   ui.Common{Key: "actions", Role: "slate.overlay.actions"},
+			Children: buttons,
+		})
+	}
+	return ui.Card{
+		Common:   ui.Common{Key: ctx.ID, Role: "slate.overlay"},
+		Children: children,
+	}, true
+}
+
+// slateToastMapper suppresses PiG's internal piglet-hid startup noise toasts
+// (matching session.isPiGStartupNoiseToast in frontend.go:1471-1480) and lets
+// all other toasts render with pig-tern's built-in KindToast.
+func slateToastMapper(id string, toast fe.Toast) (tern.WireNode, bool) {
+	text := strings.TrimSpace(tui.StripTerminalSequences(toast.Text))
+	if text == "" && len(toast.Lines) > 0 {
+		text = strings.TrimSpace(tui.StripTerminalSequences(strings.Join(toast.Lines, "\n")))
+	}
+	if strings.HasPrefix(text, "Piglet ") && strings.Contains(text, " hid ") {
+		return tern.WireNode{
+			ID: id,
+			K:  tern.KindSpacer,
+			P:  map[string]any{"hidden": true},
+		}, true
+	}
+	return tern.WireNode{}, false
+}
+
+// slateAssistantTurnFooter appends Slate's subtle per-turn receipt ("Worked for Ns")
+// to settled assistant turns in RegionMain when TurnUsage.Duration is recorded,
+// matching frontend.go:1968-1973 and upstream turn-completion.ts:16.
+func slateAssistantTurnFooter(ctx ternfe.AssistantTurnContext) (tern.WireNode, bool) {
+	if ctx.Turn.Streaming || ctx.Turn.TurnUsage == nil || ctx.Turn.TurnUsage.Duration <= 0 {
+		return tern.WireNode{}, false
+	}
+	label := "Worked for " + sidebarDuration(ctx.Turn.TurnUsage.Duration.Milliseconds())
+	return tern.WireNode{
+		ID: ctx.ID + ".footer",
+		K:  tern.KindText,
+		P: map[string]any{
+			"role":  "slate.turn.footer",
+			"spans": []any{map[string]any{"t": label, "s": "dim"}},
+		},
+	}, true
 }

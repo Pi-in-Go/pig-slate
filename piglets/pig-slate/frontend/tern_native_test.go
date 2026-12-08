@@ -444,3 +444,278 @@ func TestTernNativeFooterFilterHidesTrustStatusAndSidebarLoadsTrustedProjectEntr
 		t.Fatalf("expected trusted project MCP & skill in Tern sidebar, got %s", string(resJSON))
 	}
 }
+
+func TestTernNativeToolGrouperReadAndMixedRuns(t *testing.T) {
+	host := terntest.NewHost(t)
+	host.OpenReady(Frontend(), nil)
+
+	// Consecutive read cards fold into a single collapsible "Read · 2 files" group.
+	ops := host.ApplyOps(
+		fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionMain,
+			ID:     "r1",
+			Index:  0,
+			Node: fe.ToolCard{
+				Name:      "read",
+				Arguments: map[string]any{"path": "a.go", "offset": 1, "limit": 10},
+				Status:    fe.ToolDone,
+				Output:    "package a\n",
+			},
+		},
+		fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionMain,
+			ID:     "r2",
+			Index:  1,
+			Node: fe.ToolCard{
+				Name:      "read",
+				Arguments: map[string]any{"path": "b.go"},
+				Status:    fe.ToolDone,
+				Output:    "package b\n",
+			},
+		},
+	)
+	readGroups := terntest.NodesByRole(ops, "slate.group.read")
+	if len(readGroups) != 1 {
+		t.Fatalf("expected 1 slate.group.read node, got %d in %#v", len(readGroups), ops)
+	}
+	if terntest.StringProp(readGroups[0], "title") != "Read" || terntest.StringProp(readGroups[0], "target") != "2 files" {
+		t.Fatalf("read group = %#v", readGroups[0])
+	}
+
+	// Consecutive non-read non-diff tool cards fold into a "slate.group.tools" node.
+	ops = host.ApplyOps(
+		fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionMain,
+			ID:     "m1",
+			Index:  2,
+			Node: fe.ToolCard{
+				Name:      "bash",
+				Arguments: map[string]any{"command": "echo 1"},
+				Status:    fe.ToolDone,
+				Output:    "1\n",
+			},
+		},
+		fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionMain,
+			ID:     "m2",
+			Index:  3,
+			Node: fe.ToolCard{
+				Name:      "grep",
+				Arguments: map[string]any{"pattern": "foo", "path": "src"},
+				Status:    fe.ToolError,
+				Output:    "err\n",
+			},
+		},
+	)
+	toolGroups := terntest.NodesByRole(ops, "slate.group.tools")
+	if len(toolGroups) != 1 {
+		t.Fatalf("expected 1 slate.group.tools node, got %d in %#v", len(toolGroups), ops)
+	}
+	if terntest.StringProp(toolGroups[0], "title") != "Failed" ||
+		!strings.Contains(terntest.StringProp(toolGroups[0], "target"), "2 tool calls") ||
+		!strings.Contains(terntest.StringProp(toolGroups[0], "target"), "1 failed") {
+		t.Fatalf("mixed tool group = %#v", toolGroups[0])
+	}
+}
+
+func TestTernNativeWorkingReceiptDockHeaderAndAssistantFooter(t *testing.T) {
+	host := terntest.NewHost(t)
+	host.OpenReady(Frontend(), nil)
+
+	started := time.Now().Add(-5 * time.Second)
+	ops := host.ApplyOps(
+		fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionDock,
+			ID:     "working",
+			Index:  0,
+			Node: fe.Working{
+				Message:       "Weaving changes",
+				Interruptible: true,
+				StartedAt:     started,
+			},
+		},
+		fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionDock,
+			ID:     "editor",
+			Index:  1,
+			Node:   fe.Editor{Sendable: true},
+		},
+		fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionDock,
+			ID:     "footer",
+			Index:  2,
+			Node: fe.Footer{
+				Cwd:           "/work/demo-app",
+				GitBranch:     "main",
+				Model:         "claude-sonnet-4",
+				ThinkingLevel: "high",
+				ContextUsage:  fe.ContextUsage{Percent: 35, Tokens: 35000, ContextWindow: 100000},
+			},
+		},
+	)
+
+	// WorkingRenderer emits slate.working row with spinner, elapsed, and wired Stop button.
+	if rows := terntest.NodesByRole(ops, "slate.working"); len(rows) != 1 {
+		t.Fatalf("expected 1 slate.working row, got %d in %#v", len(rows), ops)
+	}
+	if el := terntest.NodesByRole(ops, "slate.working.elapsed"); len(el) != 1 {
+		t.Fatalf("expected 1 slate.working.elapsed node, got %d", len(el))
+	}
+	stopBtn := terntest.NodeByID(ops, "dock.working.stop")
+	if stopBtn == nil || terntest.StringProp(stopBtn, "role") != "slate.working.stop" {
+		t.Fatalf("expected slate.working.stop button, got %#v", stopBtn)
+	}
+	host.Event(`{"ev":"action","sf":"pig","id":"dock.working.stop","act":"click"}`)
+	host.Eventually("slate working Stop button invokes Env.Interrupt", func() bool {
+		return host.Interrupts() == 1
+	})
+
+	// DockHeader emits composer-top metadata strip (project / branch · ctx % · model · thinking).
+	metaNodes := terntest.NodesByRole(ops, "slate.dock.meta")
+	if len(metaNodes) != 1 {
+		t.Fatalf("expected 1 slate.dock.meta node, got %d in %#v", len(metaNodes), ops)
+	}
+	metaJSON, _ := json.Marshal(metaNodes[0])
+	for _, want := range []string{"demo-app", "main", "ctx 35%", "claude-sonnet-4", "high"} {
+		if !strings.Contains(string(metaJSON), want) {
+			t.Fatalf("slate.dock.meta missing %q in %s", want, string(metaJSON))
+		}
+	}
+
+	// Settled AssistantTurn with TurnUsage.Duration gets slate.turn.footer ("Worked for 4s").
+	turnOps := host.ApplyOps(fe.Op{
+		Kind:   fe.Insert,
+		Region: fe.RegionMain,
+		ID:     "asst1",
+		Index:  0,
+		Node: fe.AssistantTurn{
+			Parts: []fe.AssistantPart{
+				{ID: "md", Markdown: &fe.MarkdownText{Role: fe.RoleAssistant, Text: "Done."}},
+			},
+			TurnUsage: &fe.TurnUsage{Duration: 4 * time.Second},
+		},
+	})
+	footerNodes := terntest.NodesByRole(turnOps, "slate.turn.footer")
+	if len(footerNodes) != 1 {
+		t.Fatalf("expected 1 slate.turn.footer node, got %d in %#v", len(footerNodes), turnOps)
+	}
+	footerJSON, _ := json.Marshal(footerNodes[0])
+	if !strings.Contains(string(footerJSON), "Worked for 4s") {
+		t.Fatalf("slate.turn.footer = %s, want Worked for 4s", string(footerJSON))
+	}
+
+	// Removing Working transitions to idle and renders slate.receipt in the dock.
+	ended := started.Add(12 * time.Second)
+	receiptOps := host.ApplyOps(
+		fe.Op{
+			Kind:   fe.Update,
+			Region: fe.RegionDock,
+			ID:     "footer",
+			Node: fe.Footer{
+				Cwd:             "/work/demo-app",
+				Model:           "claude-sonnet-4",
+				LastTurnEndedAt: ended,
+			},
+		},
+		fe.Op{
+			Kind:   fe.Remove,
+			Region: fe.RegionDock,
+			ID:     "working",
+		},
+	)
+	receipts := terntest.NodesByRole(receiptOps, "slate.receipt")
+	if len(receipts) != 1 {
+		t.Fatalf("expected 1 slate.receipt node, got %d in %#v", len(receipts), receiptOps)
+	}
+	receiptJSON, _ := json.Marshal(receipts[0])
+	if !strings.Contains(string(receiptJSON), "Worked for 12s • "+ended.Format("15:04")) {
+		t.Fatalf("slate.receipt = %s, want Worked for 12s • %s", string(receiptJSON), ended.Format("15:04"))
+	}
+	if ignored := host.IgnoredActions(); len(ignored) != 0 {
+		t.Fatalf("unexpected ignored actions: %+v", ignored)
+	}
+}
+
+func TestTernNativeToastMapperSuppressesStartupNoise(t *testing.T) {
+	host := terntest.NewHost(t)
+	host.OpenReady(Frontend(), nil)
+
+	ops := host.ApplyOps(
+		fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionMain,
+			ID:     "noise",
+			Index:  0,
+			Node:   fe.Toast{Level: fe.ToastInfo, Text: "Piglet pig-slate hid 2 stock commands"},
+		},
+		fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionMain,
+			ID:     "real",
+			Index:  1,
+			Node:   fe.Toast{Level: fe.ToastInfo, Text: "Theme set to catppuccin-mocha"},
+		},
+	)
+	noise := terntest.NodeByID(ops, "n.noise")
+	if noise == nil || noise["k"] != tern.KindSpacer {
+		t.Fatalf("startup noise toast should map to hidden spacer, got %#v", noise)
+	}
+	if hidden, _ := terntest.Prop(noise, "hidden"); hidden != true {
+		t.Fatalf("startup noise spacer hidden = %v, want true", hidden)
+	}
+	realToast := terntest.NodeByID(ops, "n.real")
+	if realToast == nil || realToast["k"] != tern.KindToast || terntest.StringProp(realToast, "text") != "Theme set to catppuccin-mocha" {
+		t.Fatalf("real toast = %#v", realToast)
+	}
+}
+
+func TestTernNativeOverlayMapperButtonsAndNoIgnoredActions(t *testing.T) {
+	host := terntest.NewHost(t)
+	host.OpenReady(Frontend(), nil)
+
+	// Mount a capturing non-View overlay (e.g. /theme or /shortcuts modal).
+	ops := host.ApplyOps(fe.Op{
+		Kind:   fe.Insert,
+		Region: fe.RegionOverlay,
+		ID:     "overlay.theme",
+		Index:  0,
+		Node: fe.Overlay{
+			Lines: []string{"Slate themes", "  catppuccin-mocha"},
+		},
+	})
+	cards := terntest.NodesByRole(ops, "slate.overlay")
+	if len(cards) != 1 || cards[0]["k"] != tern.KindCard {
+		t.Fatalf("expected 1 slate.overlay card, got %#v", cards)
+	}
+	confirmBtn := terntest.NodesByRole(ops, "slate.overlay.confirm")
+	closeBtn := terntest.NodesByRole(ops, "slate.overlay.close")
+	if len(confirmBtn) != 1 || len(closeBtn) != 1 {
+		t.Fatalf("expected confirm & close buttons, got confirm=%d close=%d", len(confirmBtn), len(closeBtn))
+	}
+	confirmID, _ := confirmBtn[0]["id"].(string)
+	closeID, _ := closeBtn[0]["id"].(string)
+
+	// Clicking Confirm and Close forwards real Env.Act(Choose/Dismiss) with zero ignored actions.
+	host.Event(`{"ev":"action","sf":"pig","id":"` + confirmID + `","act":"click"}`)
+	host.Event(`{"ev":"action","sf":"pig","id":"` + closeID + `","act":"click"}`)
+	host.Eventually("overlay Confirm and Close actions delivered", func() bool {
+		return len(host.Actions()) == 2
+	})
+	actions := host.Actions()
+	if actions[0].Node != "overlay.theme" || actions[0].Kind != fe.Choose || actions[0].Item != "" {
+		t.Fatalf("confirm action = %+v, want Choose on overlay.theme", actions[0])
+	}
+	if actions[1].Node != "overlay.theme" || actions[1].Kind != fe.Dismiss {
+		t.Fatalf("close action = %+v, want Dismiss on overlay.theme", actions[1])
+	}
+	if ignored := host.IgnoredActions(); len(ignored) != 0 {
+		t.Fatalf("expected no ignored actions, got %+v", ignored)
+	}
+}
