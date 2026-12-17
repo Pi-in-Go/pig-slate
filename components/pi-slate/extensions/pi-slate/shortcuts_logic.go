@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
+	"github.com/Pi-in-Go/PiG/extensions/sdk/tui"
 )
 
 // isWindowsKeys mirrors upstream shortcuts.ts:

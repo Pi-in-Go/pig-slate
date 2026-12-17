@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
+	sdk "github.com/Pi-in-Go/PiG/extensions/sdk"
 )
 
 // Extension is the PiG Go extension entry point for pi-slate.
@@ -166,16 +167,7 @@ func (s *slateState) wire() {
 	})
 	s.ext.OnEvent("agent_end", func(ctx sdk.Context, _ map[string]any) (any, error) {
 		s.thinkingFold.Stop()
-		s.mu.Lock()
-		s.working = false
-		s.workingWord = ""
-		if !s.turnStartedAt.IsZero() {
-			ms := time.Since(s.turnStartedAt).Milliseconds()
-			s.lastTurnMs = &ms
-			s.turnStartedAt = time.Time{}
-		}
-		s.waveStartedAt = time.Time{}
-		s.mu.Unlock()
+		s.recordTurnEnd(time.Now())
 		s.refreshState(ctx)
 		return nil, nil
 	})
@@ -454,6 +446,13 @@ func (s *slateState) wire() {
 		},
 	})
 
+	s.ext.RegisterCommand("skills", sdk.CommandOptions{
+		Description: "Pick a skill and insert its /command into the composer",
+		Handler: func(ctx sdk.Context, _ string) error {
+			return s.runSkillPicker(ctx)
+		},
+	})
+
 	s.ext.RegisterCommand("shortcuts", sdk.CommandOptions{
 		Description: "Assign keyboard shortcuts to Slate actions",
 		Handler: func(ctx sdk.Context, _ string) error {
@@ -482,7 +481,7 @@ func (s *slateState) wire() {
 			s.mu.Lock()
 			sel := append([]string(nil), s.selected...)
 			s.mu.Unlock()
-			msg := fmt.Sprintf("pig-slate (pi-slate %s on PiG) · surfaces: %s · 63 Slate themes · /slate /theme /shortcuts /prompts /logo /exit", SlateVersion, FormatSurfaces(sel))
+			msg := fmt.Sprintf("pig-slate (pi-slate %s on PiG) · surfaces: %s · 63 Slate themes · /slate /theme /shortcuts /prompts /skills /logo /exit", SlateVersion, FormatSurfaces(sel))
 			ctx.Notify(msg, "info")
 			return nil
 		},
@@ -506,6 +505,7 @@ func (s *slateState) registerConfiguredShortcuts() {
 		"sidebar":       {"Toggle sidebar", func(ctx sdk.Context) error { return s.toggleFocused(ctx, nil) }},
 		"theme":         {"Open theme picker", func(ctx sdk.Context) error { return s.runThemePicker(ctx) }},
 		"prompts":       {"Open prompt picker", func(ctx sdk.Context) error { return s.runPromptPicker(ctx) }},
+		"skills":        {"Pick a skill", func(ctx sdk.Context) error { return s.runSkillPicker(ctx) }},
 		"pid":           {"Toggle PID display", func(ctx sdk.Context) error { return s.togglePID(ctx, nil) }},
 		"effort-border": {"Toggle effort border color", func(ctx sdk.Context) error { return s.toggleEffortBorder(ctx, nil) }},
 		"density":       {"Toggle composer density", func(ctx sdk.Context) error { return s.toggleDensity(ctx, "") }},
@@ -645,6 +645,28 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 			return wrapSlateAutocomplete(base), nil
 		})
 	}
+}
+
+// recordTurnEnd applies upstream's agent_end bookkeeping: the working indicator
+// stops, the turn timer is folded into lastTurnMs (only when a turn was
+// actually started, so a stray agent_end never clobbers the previous value) and
+// the wave clock resets. lastTurnMs feeds SidebarSnapshot.LastTurnMs for the
+// /slate sidebar overlay; the fused frontend tracks and renders its own
+// persistent "Worked for Ns" turn-completion receipt (ui:turn-completion).
+func (s *slateState) recordTurnEnd(now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.working = false
+	s.workingWord = ""
+	if !s.turnStartedAt.IsZero() {
+		ms := now.Sub(s.turnStartedAt).Milliseconds()
+		if ms < 0 {
+			ms = 0
+		}
+		s.lastTurnMs = &ms
+		s.turnStartedAt = time.Time{}
+	}
+	s.waveStartedAt = time.Time{}
 }
 
 func messageHasTextBlock(msg map[string]any) bool {
@@ -1059,6 +1081,84 @@ func (s *slateState) runPromptPicker(ctx sdk.Context) error {
 	}
 	if text, ok := res.(string); ok && text != "" {
 		ctx.PasteToEditor(text)
+	}
+	return nil
+}
+
+func (s *slateState) runSkillPicker(ctx sdk.Context) error {
+	s.mu.Lock()
+	owner := s.sessionEpoch
+	s.mu.Unlock()
+	cmds, err := ctx.GetCommands()
+	if err != nil {
+		ctx.Notify("Could not read skills", "warning")
+		return nil
+	}
+	var items []PromptItem
+	skipped := 0
+	for _, cmd := range cmds {
+		if cmd.Source != "skill" {
+			continue
+		}
+		desc := cmd.Description
+		content := ""
+		if cmd.SourceInfo.Path != "" {
+			d, body, rerr := ReadPromptFile(cmd.SourceInfo.Path)
+			if rerr != nil {
+				skipped++
+				continue
+			}
+			if desc == "" {
+				desc = d
+			}
+			content = body
+		}
+		items = append(items, PromptItem{Name: cmd.Name, Description: desc, Content: content})
+	}
+	s.mu.Lock()
+	stale := s.sessionEpoch != owner
+	s.mu.Unlock()
+	if stale {
+		return nil
+	}
+	if skipped > 0 {
+		plural := "s"
+		if skipped == 1 {
+			plural = ""
+		}
+		ctx.Notify(fmt.Sprintf("Skipped %d unreadable skill%s.", skipped, plural), "warning")
+	}
+	if len(items) == 0 {
+		ctx.Notify("No readable skills. Add skills and run /reload.", "info")
+		return nil
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return strings.ToLower(items[i].Name) < strings.ToLower(items[j].Name)
+	})
+	labels := make([]string, len(items))
+	labelToName := make(map[string]string, len(items))
+	for i, it := range items {
+		lbl := it.Name
+		if it.Description != "" {
+			lbl = it.Name + " — " + SidebarText(it.Description, 60)
+		}
+		labels[i] = lbl
+		labelToName[lbl] = it.Name
+	}
+	choice, ok, _ := ctx.Select("Skills", labels)
+	if !ok {
+		return nil
+	}
+	s.mu.Lock()
+	stale = s.sessionEpoch != owner
+	s.mu.Unlock()
+	if stale {
+		return nil
+	}
+	if picked, ok := choice.(string); ok {
+		if name := labelToName[picked]; name != "" {
+			ctx.PasteToEditor("/" + name + " ")
+		}
 	}
 	return nil
 }
@@ -1525,6 +1625,57 @@ func (s *slateState) handleSlateCommand(ctx sdk.Context, args string) error {
 		}
 	case "theme-menu":
 		return s.runThemePicker(ctx)
+	case "style":
+		val := parsed.SidebarStyle
+		if val == "" {
+			s.mu.Lock()
+			cur := s.cfg.SidebarStyle
+			if cur == "" {
+				cur = "default"
+			}
+			s.mu.Unlock()
+			picked, ok, _ := ctx.Select("Sidebar style", []string{
+				WithCurrent("Default", cur == "default"),
+				WithCurrent("Compact", cur == "compact"),
+			})
+			if !ok {
+				return nil
+			}
+			val = strings.ToLower(WithoutCurrent(fmt.Sprint(picked)))
+		}
+		s.applyPatch(ctx, map[string]any{"sidebarStyle": val}, "Sidebar style set to "+val)
+	case "token-details":
+		s.mu.Lock()
+		next := !s.cfg.SidebarTokenDetails
+		s.mu.Unlock()
+		if parsed.BoolVal != nil {
+			next = *parsed.BoolVal
+		}
+		label := "off"
+		if next {
+			label = "on"
+		}
+		s.applyPatch(ctx, map[string]any{"sidebarTokenDetails": next}, "Sidebar token details "+label)
+	case "session-label":
+		val := parsed.SessionLabel
+		if val == "" {
+			s.mu.Lock()
+			cur := s.cfg.SessionLabel
+			if cur == "" {
+				cur = "id"
+			}
+			s.mu.Unlock()
+			picked, ok, _ := ctx.Select("Session label", []string{
+				WithCurrent("ID", cur == "id"),
+				WithCurrent("Name", cur == "name"),
+				WithCurrent("Off", cur == "off"),
+			})
+			if !ok {
+				return nil
+			}
+			val = strings.ToLower(WithoutCurrent(fmt.Sprint(picked)))
+		}
+		s.applyPatch(ctx, map[string]any{"sessionLabel": val}, "Session label set to "+val)
 	case "bug":
 		cmd, cmdArgs := platformOpenArgs(SlateIssuesURL)
 		if res, err := ctx.ExecWithOptions(cmd, cmdArgs, sdk.ExecOptions{Timeout: 5000}); err != nil || res == nil || res.ExitCode != 0 {

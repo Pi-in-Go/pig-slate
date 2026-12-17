@@ -16,7 +16,8 @@
       "path": "frontend",
       "license": "MIT",
       "licenseFile": "../../components/pi-slate/LICENSE",
-      "attributionFile": "../../components/pi-slate/CREDITS.md"
+      "attributionFile": "../../components/pi-slate/CREDITS.md",
+      "notes": "Frontend remains pinned to pi-slate-v0.4.3 (fa6f2a9f0a34); v0.4.4/v0.4.5 frontend items (rounded chrome, compact sidebar, token details, session label, bigDigits removal) are blocked on #206."
     }
   ]
 }

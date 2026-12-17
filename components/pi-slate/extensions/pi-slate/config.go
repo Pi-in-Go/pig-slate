@@ -10,12 +10,12 @@ import (
 )
 
 const (
-	SlateVersion         = "0.4.3"
+	SlateVersion         = "0.4.5"
 	SurfaceConfigVersion = 1
 	SlateIssuesURL       = "https://github.com/Pi-in-Go/pig-slate/issues"
 	SlateNativeTheme     = "system"
 	SlateDefaultTheme    = "tokyo-night"
-	SlateUsage           = "Usage: /slate diagnostics | surfaces [set <names...>|full|none] | density [comfortable|compact] | footer [standard|minimal] | width [default|narrow|medium|wide|<percent>] | focused [on|off] | pid [on|off] | effort-border [on|off] | progress [waves|dna-helix|snake|cylon-scanner] | message-length [default|all|<count>] | theme | bug"
+	SlateUsage           = "Usage: /slate diagnostics | surfaces [set <names...>|full|none] | density [comfortable|compact] | footer [standard|minimal] | width [default|narrow|medium|wide|<percent>] | style [default|compact] | token-details [on|off] | session-label [id|name|off] | focused [on|off] | pid [on|off] | effort-border [on|off] | progress [waves|dna-helix|snake|cylon-scanner] | message-length [default|all|<count>] | theme | bug"
 	LogoUsage            = "Usage: /logo [original|minimal]"
 )
 
@@ -38,6 +38,22 @@ var ProgressLabels = map[string]string{
 // LogoStyles are the header logo mark variants.
 var LogoStyles = []string{"original", "minimal"}
 
+// SidebarStyles are the sidebar visual style modes (pi-slate v0.4.4+).
+var SidebarStyles = []string{"default", "compact"}
+
+// SessionLabelModes are the sidebar session label modes (pi-slate v0.4.4+).
+var SessionLabelModes = []string{"id", "name", "off"}
+
+// IsSidebarStyle returns true for supported sidebarStyle config values.
+func IsSidebarStyle(v string) bool {
+	return slices.Contains(SidebarStyles, v)
+}
+
+// IsSessionLabelMode returns true for supported sessionLabel config values.
+func IsSessionLabelMode(v string) bool {
+	return slices.Contains(SessionLabelModes, v)
+}
+
 type SidebarFolds struct {
 	MCP     bool `json:"mcp"`
 	Skills  bool `json:"skills"`
@@ -51,22 +67,25 @@ type ModelDisplay struct {
 }
 
 type SlateConfig struct {
-	Version           int
-	Surfaces          []string
-	ComposerMetadata  string // "standard" | "minimal"
-	Density           string // "comfortable" | "compact"
-	SidebarPercent    *int
-	Focused           bool
-	MessageLength     *int // nil = default (100), -1 = "all"
-	MessageLengthAll  bool
-	ModelDisplay      *ModelDisplay
-	ShowPID           bool
-	EffortBorderColor bool
-	Logo              string // "minimal" | "original"
-	Progress          string // "waves" | "dna-helix" | "snake" | "cylon-scanner"
-	ToolStyle         string // "" (claudecode) | "default"
-	Shortcuts         map[string]any
-	SidebarSections   SidebarFolds
+	Version             int
+	Surfaces            []string
+	ComposerMetadata    string // "standard" | "minimal"
+	Density             string // "comfortable" | "compact"
+	SidebarPercent      *int
+	SidebarStyle        string // "" | "default" | "compact"
+	SidebarTokenDetails bool
+	SessionLabel        string // "" | "id" | "name" | "off"
+	Focused             bool
+	MessageLength       *int // nil = default (100), -1 = "all"
+	MessageLengthAll    bool
+	ModelDisplay        *ModelDisplay
+	ShowPID             bool
+	EffortBorderColor   bool
+	Logo                string // "minimal" | "original"
+	Progress            string // "waves" | "dna-helix" | "snake" | "cylon-scanner"
+	ToolStyle           string // "" (claudecode) | "default"
+	Shortcuts           map[string]any
+	SidebarSections     SidebarFolds
 }
 
 type ParsedConfig struct {
@@ -257,6 +276,15 @@ func ParseConfig(text *string) ParsedConfig {
 			Skills:  folds["skills"] == true,
 			Prompts: folds["prompts"] == true,
 		}
+	}
+	if ss, ok := raw["sidebarStyle"].(string); ok && IsSidebarStyle(ss) {
+		cfg.SidebarStyle = ss
+	}
+	if raw["sidebarTokenDetails"] == true {
+		cfg.SidebarTokenDetails = true
+	}
+	if sl, ok := raw["sessionLabel"].(string); ok && IsSessionLabelMode(sl) {
+		cfg.SessionLabel = sl
 	}
 
 	return ParsedConfig{Config: cfg, Raw: raw}

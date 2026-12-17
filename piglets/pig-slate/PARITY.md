@@ -5,50 +5,255 @@
 ## Upstream Pin
 
 - **Name:** `pi-slate`
-- **Version:** `0.4.3`
+- **Version:** `0.4.5`
 - **Repo:** https://github.com/GaganSD/coding-agent-toolkit
-- **Commit:** `fa6f2a9f0a346a727af589d8c028fe61491eaa16`
+- **Commit:** `80e67195760c16c363c99fffd9982c0c7777257c`
 
 ## Summary
 
 | Category | Total | Ported | Host | Designed Out | Gap | In-Scope % | Actionable % | Diff | Runtime | Unit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `command` | 6 | 6 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 3 | 3 |
-| `config` | 1 | 1 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 1 | 0 |
-| `theme` | 1 | 1 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 1 |
-| `ui` | 5 | 5 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 4 | 1 |
-| **overall** | **13** | **13** | **0** | **0** | **0** | **100.0%** | **100.0%** | **0** | **8** | **5** |
+| `api` | 46 | 26 | 18 | 1 | 1 | 97.8% | 96.3% | 0 | 0 | 26 |
+| `command` | 25 | 25 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 3 | 22 |
+| `config` | 24 | 23 | 0 | 0 | 1 | 95.8% | 95.8% | 0 | 1 | 22 |
+| `keybind` | 10 | 10 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 10 |
+| `theme` | 54 | 53 | 0 | 1 | 0 | 100.0% | 100.0% | 0 | 0 | 53 |
+| `tool` | 13 | 13 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 13 |
+| `ui` | 28 | 26 | 0 | 0 | 2 | 92.9% | 92.9% | 0 | 4 | 22 |
+| **overall** | **200** | **176** | **18** | **2** | **4** | **98.0%** | **97.8%** | **0** | **8** | **168** |
+
+## api
+
+| ID | Name | Status | Proof Tier | Code | Proof / Rationale |
+| --- | --- | --- | --- | --- | --- |
+| `api:copyToClipboard` | copyToClipboard | `HOST` | `host-provided` | — | host: Mapped to ctx.CopyToClipboard(). |
+| `api:ctx.getContextUsage` | ctx.getContextUsage | `HOST` | `host-provided` | — | host: Mapped to ctx.GetContextUsage(). |
+| `api:ctx.isProjectTrusted` | ctx.isProjectTrusted | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.refreshResources` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestTokenRateThinkingFoldAndImagePlaceholders` |
+| `api:ctx.modelRegistry.isUsingOAuth` | ctx.modelRegistry.isUsingOAuth | `HOST` | `host-provided` | — | host: Frontend checks s.footer.UsingSubscription. |
+| `api:ctx.reload_and_waitForIdle` | ctx.reload_and_waitForIdle | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runShortcutsMenu` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `api:ctx.sessionManager` | ctx.sessionManager | `HOST` | `host-provided` | — | host: Mapped to ctx.GetSessionID/GetSessionName/GetBranch. |
+| `api:ctx.shutdown` | ctx.shutdown | `HOST` | `host-provided` | — | host: Mapped to ctx.Shutdown(). |
+| `api:ctx.ui.custom` | ctx.ui.custom | `HOST` | `host-provided` | — | host: Mapped to ctx.Custom() for overlays. |
+| `api:ctx.ui.notify` | ctx.ui.notify | `HOST` | `host-provided` | — | host: Mapped to ctx.Notify(). |
+| `api:ctx.ui.pasteToEditor` | ctx.ui.pasteToEditor | `HOST` | `host-provided` | — | host: Mapped to ctx.PasteToEditor(). |
+| `api:ctx.ui.select_and_input` | ctx.ui.select_and_input | `HOST` | `host-provided` | — | host: Mapped to ctx.Select() and ctx.Input(). |
+| `api:ctx.ui.setEditorComponent` | ctx.ui.setEditorComponent | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.onSessionStart` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestSlateComposerImplementsEditorNativeAutocomplete` |
+| `api:ctx.ui.setHeader_and_setFooter` | ctx.ui.setHeader_and_setFooter | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.onSessionStart` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `api:ctx.ui.setTheme_getTheme_theme` | ctx.ui.setTheme_getTheme_theme | `HOST` | `host-provided` | — | host: Mapped to ctx.SetTheme() / ctx.UITheme() / ctx.OnThemeChange(). |
+| `api:ctx.ui.setWidget` | ctx.ui.setWidget | `DESIGNED_OUT` | `designed-out` | — | Upstream uses a 0-row belowEditor widget to grab TUI handle and monkey-patch SplitView/ChatSurface; pig-slate replaces this with a native PiG Frontend slot. |
+| `api:ctx.ui.setWorkingMessage` | ctx.ui.setWorkingMessage | `HOST` | `host-provided` | — | host: Mapped to ctx.SetWorkingMessage(). |
+| `api:pi.events.on` | pi.events.on | `GAP` | `unproven` | — | Blocked with ux:conversation-bridge (only caller of pi.events.on in upstream pi-slate). |
+| `api:pi.exec` | pi.exec | `HOST` | `host-provided` | — | host: Mapped to ctx.ExecWithOptions() for git branch and browser open. |
+| `api:pi.getAllTools` | pi.getAllTools | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.onSessionStart` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `api:pi.getCommands` | pi.getCommands | `HOST` | `host-provided` | — | host: Mapped to ctx.GetCommands(). |
+| `api:pi.getMcpServers` | pi.getMcpServers | `HOST` | `host-provided` | — | host: Mapped to ctx.GetMcpServers(). |
+| `api:pi.registerCommand` | pi.registerCommand | `HOST` | `host-provided` | — | host: Mapped to sdk.Extension.RegisterCommand. |
+| `api:pi.registerMarkdownTransformer` | pi.registerMarkdownTransformer | `HOST` | `host-provided` | — | host: Mapped to sdk.Extension.MarkdownTransformer. |
+| `api:pi.registerShortcut` | pi.registerShortcut | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.registerConfiguredShortcuts` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `api:pi.registerTool` | pi.registerTool | `HOST` | `host-provided` | — | host: Extension overrides edit/write/read tools upstream. |
+| `api:pi.registerToolRenderer` | pi.registerToolRenderer | `HOST` | `host-provided` | — | host: Mapped to sdk.Extension.ToolRenderer. |
+| `event:agent_end` | agent_end | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.recordTurnEnd` | `components/pi-slate/extensions/pi-slate/lifecycle_test.go:TestAgentEndRecordsLastTurnMsAndResetsClocks` |
+| `event:agent_settled` | agent_settled | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:agent_start` | agent_start | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:before_agent_start` | before_agent_start | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:input` | input | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestTokenRateThinkingFoldAndImagePlaceholders` |
+| `event:message_end` | message_end | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestTokenRateThinkingFoldAndImagePlaceholders` |
+| `event:message_start` | message_start | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestTokenRateThinkingFoldAndImagePlaceholders` |
+| `event:message_update` | message_update | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestTokenRateThinkingFoldAndImagePlaceholders` |
+| `event:model_select` | model_select | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:resources_discover` | resources_discover | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:session_compact` | session_compact | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:session_info_changed` | session_info_changed | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:session_shutdown` | session_shutdown | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:session_start` | session_start | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:session_tree` | session_tree | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:thinking_level_select` | thinking_level_select | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:tool_call` | tool_call | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestRenderDiffCardSplitAndUnifiedAndReadGrouper` |
+| `event:tool_execution_end` | tool_execution_end | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:tool_execution_start` | tool_execution_start | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `event:turn_end` | turn_end | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
 
 ## command
 
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
+| `cmd:exit` | exit | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `cmd:logo` | logo | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `cmd:prompts` | prompts | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runPromptPicker` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `cmd:shortcuts` | shortcuts | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runShortcutsMenu` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestShortcutsPanelTwoStepRemovalMoveAndCompactAndApplyMessage`; `components/pi-slate/extensions/pi-slate/slate_test.go:TestMergeShortcutsMultiSessionSafety` |
+| `cmd:slate` | slate | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `cmd:theme` | theme | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runThemePicker` | `components/pi-slate/extensions/pi-slate/lifecycle_test.go:TestThemeCommandArgumentsAndPersistenceSemantics` |
 | `command:exit` | /exit | `PORTED` | `runtime-proven` | `components/pi-slate/extensions/pi-slate/extension.go:Extension` | `pty/slate-native-split-sidebar-menus-hints-and-resize-pty`; `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
 | `command:logo` | /logo | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/header_callouts.go:PiLogoLines` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestRenderSlateHeaderAndCallouts` |
 | `command:prompts` | /prompts | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:Extension` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestThemePickerAndPromptPickerAndInspectorInteraction` |
-| `command:shortcuts` | /shortcuts | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:isReservedShortcutForAction`, `components/pi-slate/extensions/pi-slate/composer_ui.go:EffectiveComposerKeys` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestReservedShortcutGuard` |
+| `command:shortcuts` | /shortcuts | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/shortcuts_logic.go:isReservedShortcutForAction`, `components/pi-slate/extensions/pi-slate/composer_ui.go:EffectiveComposerKeys` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestReservedShortcutGuard` |
+| `command:skills` | /skills | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runSkillPicker` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestSlateV045ConfigParsingAndSkillCommand` |
 | `command:slate` | /slate | `PORTED` | `runtime-proven` | `components/pi-slate/extensions/pi-slate/extension.go:Extension`, `components/pi-slate/extensions/pi-slate/layout.go:SlateArgumentCompletions` | `pty/slate-native-split-sidebar-menus-hints-and-resize-pty`; `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseSlateArgsAndCompletions` |
 | `command:theme` | /theme | `PORTED` | `runtime-proven` | `components/pi-slate/extensions/pi-slate/themes.go:SlateThemeChoices` | `pty/slate-native-split-sidebar-menus-hints-and-resize-pty`; `components/pi-slate/extensions/pi-slate/slate_test.go:TestThemePickerAndPromptPickerAndInspectorInteraction` |
+| `subcmd:slate:bug` | slate:bug | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runShortcutsMenu` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `subcmd:slate:density` | slate:density | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runPromptPicker` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `subcmd:slate:diagnostics` | slate:diagnostics | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.handleSlateCommand` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `subcmd:slate:effort-border` | slate:effort-border | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:mixHexColor` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerFrameOverflowEffortColorsModelDisplayAndFooterSuppress` |
+| `subcmd:slate:focused` | slate:focused | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runShortcutsMenu` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `subcmd:slate:footer` | slate:footer | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runPromptPicker` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `subcmd:slate:message-length` | slate:message-length | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.handleSlateCommand` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `subcmd:slate:pid` | slate:pid | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runShortcutsMenu` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `subcmd:slate:progress` | slate:progress | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runPromptPicker` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `subcmd:slate:surfaces` | slate:surfaces | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runPromptPicker` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `subcmd:slate:theme` | slate:theme | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.runShortcutsMenu` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `subcmd:slate:width` | slate:width | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.handleSlateCommand` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
 
 ## config
 
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
 | `config:pi-slate.json` | pi-slate.json | `PORTED` | `runtime-proven` | `components/pi-slate/extensions/pi-slate/config.go:ParseConfig` | `dropin/slate-config-readonly-and-malformed-nonfatal`; `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed`; `components/pi-slate/extensions/pi-slate/slate_test.go:TestSaveConfigPatchAtomicAndPreservesUnknownKeys` |
+| `env:SLATE_DIFF_SPLIT_MIN_WIDTH` | SLATE_DIFF_SPLIT_MIN_WIDTH | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/diff_tools.go:EmphasizeRows` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestRenderDiffCardSplitAndUnifiedAndReadGrouper` |
+| `env:TERM_PROGRAM` | TERM_PROGRAM | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/header_callouts.go:SupportsPiLogo` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestHeaderAppleTerminalDisablesHalfBlockLogo` |
+| `env:WSL_DISTRO_NAME_INTEROP` | WSL_DISTRO_NAME_INTEROP | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/shortcuts_logic.go:isWindowsKeys` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestWSLReservedKeysClassification` |
+| `pref:composerMetadata` | composerMetadata | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:SlateConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `pref:density` | density | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:SlateConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `pref:effortBorderColor` | effortBorderColor | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:SlateConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `pref:focused` | focused | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.applyPatch` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestFreshInstallFirstSavePreservesFocusedAndFreshSurfaces` |
+| `pref:footer` | footer | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:ParseConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `pref:logo` | logo | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:SlateConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `pref:messageLength` | messageLength | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:SlateConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `pref:modelDisplay` | modelDisplay | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:session.hasModalLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerFrameOverflowEffortColorsModelDisplayAndFooterSuppress` |
+| `pref:progress` | progress | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:SlateConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `pref:sessionLabel` | pi-slate.json: sessionLabel (config & /slate session-label only; UI rendering GAP #206) | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:ParseConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestSlateV045ConfigParsingAndSkillCommand` |
+| `pref:shortcuts` | shortcuts | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/composer_interaction.go:session.updateImagePeekLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerSelectionAndImagePlaceholders` |
+| `pref:showPid` | showPid | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:SlateConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `pref:sidebarPercent` | sidebarPercent | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:SlateConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `pref:sidebarSections` | sidebarSections | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/sidebar.go:session.renderInspectorOverlayLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParitySidebarSplitSectionsSparklinesCountdownAndInspector` |
+| `pref:sidebarStyle` | pi-slate.json: sidebarStyle (config & /slate style only; UI rendering GAP #206) | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:ParseConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestSlateV045ConfigParsingAndSkillCommand` |
+| `pref:sidebarTokenDetails` | pi-slate.json: sidebarTokenDetails (config & /slate token-details only; UI rendering GAP #206) | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:ParseConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestSlateV045ConfigParsingAndSkillCommand` |
+| `pref:surfaces` | surfaces | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:SaveConfigPatch` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestFreshInstallFirstSavePreservesFocusedAndFreshSurfaces` |
+| `pref:toolStyle` | toolStyle | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:session.renderFormCardLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
+| `pref:version` | version | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:AllSurfaces` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `ux:conversation-bridge` | conversation-bridge | `GAP` | `unproven` | — | Blocked on host capability: upstream mounts a live TUI Component into the host chat container with direct tui.setFocus(view) and tui.getFocusedComponent() lease guards across extensions; PiG's subprocess EventBus is JSON-only and cannot pass Component handles or replace the host chat container. |
+
+## keybind
+
+| ID | Name | Status | Proof Tier | Code | Proof / Rationale |
+| --- | --- | --- | --- | --- | --- |
+| `shortcut:clear-prompt` | clear-prompt | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/composer_interaction.go:session.handleComposerInputLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerSelectionAndImagePlaceholders` |
+| `shortcut:copy-prompt` | copy-prompt | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/composer_interaction.go:session.handleComposerInputLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerSelectionAndImagePlaceholders` |
+| `shortcut:density` | density | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `shortcut:effort-border` | effort-border | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `shortcut:footer` | footer | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `shortcut:pid` | pid | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `shortcut:prompts` | prompts | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `shortcut:select-all` | select-all | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/composer_interaction.go:session.handleComposerInputLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerSelectionAndImagePlaceholders` |
+| `shortcut:sidebar` | sidebar | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
+| `shortcut:theme` | theme | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.wire` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestExtensionFactoryRegistersAllCommands` |
 
 ## theme
 
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
+| `backend:user-theme-fallback` | user-theme-fallback | `DESIGNED_OUT` | `designed-out` | — | extension.go:361 explicitly notes themes are shipped verbatim via piglet.yaml themes: with no writes into user agent/themes. |
+| `theme-tokens:56-color-and-3-export` | 56-color-and-3-export | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:lightPalette` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerFrameOverflowEffortColorsModelDisplayAndFooterSuppress` |
+| `theme:black-metal` | black-metal | `PORTED` | `unit-proven` | `components/pi-slate/themes/black-metal.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-blue` | catppuccin-frappe-blue | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-blue.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-default` | catppuccin-frappe-default | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-default.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-flamingo` | catppuccin-frappe-flamingo | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-flamingo.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-green` | catppuccin-frappe-green | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-green.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-lavender` | catppuccin-frappe-lavender | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-lavender.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-maroon` | catppuccin-frappe-maroon | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-maroon.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-mauve` | catppuccin-frappe-mauve | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-mauve.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-peach` | catppuccin-frappe-peach | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-peach.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-pink` | catppuccin-frappe-pink | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-pink.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-red` | catppuccin-frappe-red | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-red.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-rosewater` | catppuccin-frappe-rosewater | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-rosewater.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-sapphire` | catppuccin-frappe-sapphire | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-sapphire.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-sky` | catppuccin-frappe-sky | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-sky.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-teal` | catppuccin-frappe-teal | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-teal.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-frappe-yellow` | catppuccin-frappe-yellow | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-frappe-yellow.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-blue` | catppuccin-latte-blue | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-blue.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-default` | catppuccin-latte-default | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-default.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-flamingo` | catppuccin-latte-flamingo | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-flamingo.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-green` | catppuccin-latte-green | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-green.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-lavender` | catppuccin-latte-lavender | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-lavender.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-maroon` | catppuccin-latte-maroon | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-maroon.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-mauve` | catppuccin-latte-mauve | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-mauve.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-peach` | catppuccin-latte-peach | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-peach.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-pink` | catppuccin-latte-pink | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-pink.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-red` | catppuccin-latte-red | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-red.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-rosewater` | catppuccin-latte-rosewater | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-rosewater.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-sapphire` | catppuccin-latte-sapphire | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-sapphire.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-sky` | catppuccin-latte-sky | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-sky.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-teal` | catppuccin-latte-teal | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-teal.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-latte-yellow` | catppuccin-latte-yellow | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-latte-yellow.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-blue` | catppuccin-macchiato-blue | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-blue.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-default` | catppuccin-macchiato-default | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-default.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-flamingo` | catppuccin-macchiato-flamingo | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-flamingo.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-green` | catppuccin-macchiato-green | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-green.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-lavender` | catppuccin-macchiato-lavender | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-lavender.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-maroon` | catppuccin-macchiato-maroon | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-maroon.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-mauve` | catppuccin-macchiato-mauve | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-mauve.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-peach` | catppuccin-macchiato-peach | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-peach.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-pink` | catppuccin-macchiato-pink | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-pink.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-red` | catppuccin-macchiato-red | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-red.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-rosewater` | catppuccin-macchiato-rosewater | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-rosewater.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-sapphire` | catppuccin-macchiato-sapphire | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-sapphire.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-sky` | catppuccin-macchiato-sky | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-sky.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-teal` | catppuccin-macchiato-teal | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-teal.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-macchiato-yellow` | catppuccin-macchiato-yellow | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-macchiato-yellow.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-mocha-blue` | catppuccin-mocha-blue | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-mocha-blue.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-mocha-default` | catppuccin-mocha-default | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-mocha-default.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-mocha-flamingo` | catppuccin-mocha-flamingo | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-mocha-flamingo.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-mocha-green` | catppuccin-mocha-green | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-mocha-green.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+| `theme:catppuccin-mocha-lavender` | catppuccin-mocha-lavender | `PORTED` | `unit-proven` | `components/pi-slate/themes/catppuccin-mocha-lavender.json:"name"` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
 | `theme:slate-63-themes` | slate-63-themes | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/themes.go:AllShippedThemeNames` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestAll63ShippedThemeFilesMatchCatalog` |
+
+## tool
+
+| ID | Name | Status | Proof Tier | Code | Proof / Rationale |
+| --- | --- | --- | --- | --- | --- |
+| `tool-card:claude:bash` | claude:bash | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/tool_cards.go:countDiffStats` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
+| `tool-card:claude:codemode` | claude:codemode | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/tool_cards.go:countDiffStats` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
+| `tool-card:claude:edit` | claude:edit | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/tool_cards.go:countDiffStats` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
+| `tool-card:claude:find` | claude:find | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/tool_cards.go:countDiffStats` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
+| `tool-card:claude:grep` | claude:grep | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/tool_cards.go:countDiffStats` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
+| `tool-card:claude:ls` | claude:ls | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/tool_cards.go:countDiffStats` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
+| `tool-card:claude:read` | claude:read | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/tool_cards.go:countDiffStats` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
+| `tool-card:claude:recall` | claude:recall | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/tool_cards.go:countDiffStats` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
+| `tool-card:claude:write` | claude:write | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/tool_cards.go:countDiffStats` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
+| `tool-reg:edit` | edit | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/diff_tools.go:RenderDiffCard` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestRenderDiffCardSyntaxHighlighting` |
+| `tool-reg:read` | read | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/diff_tools.go:InstallReadToolRenderer` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestRenderDiffCardSplitAndUnifiedAndReadGrouper`; `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendMarkdownCodeBlocksDiffsAndToolGroupToggle`; `piglets/pig-slate/frontend/parity_test.go:TestParityPerGroupMouseClickToggle` |
+| `tool-reg:write` | write | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/diff_write_highlight.go:buildSimpleUnifiedPatch` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestBeforeWriteAndWriteDiffSnapshotAnd256KiBOmission` |
+| `ui:tool-groups` | tool-groups | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:session.renderMainAndDockLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParityPerGroupMouseClickToggle` |
 
 ## ui
 
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
+| `anim:cylon-scanner` | cylon-scanner | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/working.go:ProgressFrame` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestWorkingAnimationsDeterministicAndBounded`; `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendAllProgressStylesAndConfigPath` |
+| `anim:dna-helix` | dna-helix | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/working.go:ProgressFrame` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestWorkingAnimationsDeterministicAndBounded`; `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendAllProgressStylesAndConfigPath` |
+| `anim:snake` | snake | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/working.go:ProgressFrame` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestWorkingAnimationsDeterministicAndBounded`; `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendAllProgressStylesAndConfigPath` |
+| `anim:waves` | waves | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/working.go:ProgressFrame` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestWorkingAnimationsDeterministicAndBounded`; `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendAllProgressStylesAndConfigPath` |
+| `anim:working-words` | working-words | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/extension.go:slateState.syncWorkingThinkingMessage` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestTokenRateThinkingFoldAndImagePlaceholders` |
+| `ui:callouts` | callouts | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/header_callouts.go:RenderSlateHeader` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestRenderSlateHeaderAndCallouts` |
 | `ui:composer` | composer | `PORTED` | `runtime-proven` | `components/pi-slate/extensions/pi-slate/composer_ui.go:ComposerLabels` | `pty/slate-native-split-sidebar-menus-hints-and-resize-pty`; `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendSoftWrappedComposer` |
+| `ui:composer-frame` | composer-frame | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:renderWrappedEditorLinesWithCursor` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerFrameOverflowEffortColorsModelDisplayAndFooterSuppress` |
+| `ui:composer-image-placeholders` | composer-image-placeholders | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/composer_interaction.go:resolveImagePathCandidate` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerSelectionAndImagePlaceholders` |
+| `ui:composer-selection` | composer-selection | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/composer_interaction.go:session.composerShortcutKeysLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerSelectionAndImagePlaceholders`; `piglets/pig-slate/frontend/parity_test.go:TestParityComposerPasteClickToggleAndExpandedCopy` |
 | `ui:diff-and-tool-cards` | diff-and-tool-cards | `PORTED` | `runtime-proven` | `components/pi-slate/extensions/pi-slate/diff_tools.go:RenderDiffCard` | `e2e/slate-core-tools-and-callout-turn`; `components/pi-slate/extensions/pi-slate/slate_test.go:TestRenderDiffCardSplitAndUnifiedAndReadGrouper`; `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendMarkdownCodeBlocksDiffsAndToolGroupToggle` |
+| `ui:empty-error-config` | empty-error-config | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/config.go:ParseConfig` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestParseConfigFreshAndLegacyAndMalformed` |
+| `ui:footer-suppress` | footer-suppress | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:session.renderMainAndDockLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParityComposerFrameOverflowEffortColorsModelDisplayAndFooterSuppress` |
+| `ui:header` | header | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/header_callouts.go:PiLogoLines` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestRenderSlateHeaderAndCallouts` |
 | `ui:header-callouts` | header-callouts | `PORTED` | `runtime-proven` | `components/pi-slate/extensions/pi-slate/header_callouts.go:PiMinimalLogoLines` | `e2e/slate-core-tools-and-callout-turn`; `components/pi-slate/extensions/pi-slate/slate_test.go:TestRenderSlateHeaderAndCallouts` |
+| `ui:prompt-picker` | prompt-picker | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/composer_ui.go:ThemePickerComponent.HandleInput` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestThemePickerAndPromptPickerAndInspectorInteraction` |
+| `ui:rounded-chrome-and-sidebar-styles` | Rounded borders, compact sidebar style, token details & session label rendering | `GAP` | `unproven` | — | Blocked on #206 (piglets/pig-slate/frontend/ freeze): rounded composer/sidebar borders, compact sidebar rendering, token details display, session label chrome, and bigDigits removal. |
+| `ui:shortcuts-panel` | shortcuts-panel | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/composer_ui.go:ShortcutActionSpecs` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestShortcutsPanelTwoStepRemovalMoveAndCompactAndApplyMessage` |
+| `ui:sidebar-inspector` | sidebar-inspector | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/sidebar.go:loadSidebarResources` | `piglets/pig-slate/frontend/parity_test.go:TestParitySidebarSplitSectionsSparklinesCountdownAndInspector` |
+| `ui:sidebar-mouse-resize` | sidebar-mouse-resize | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:session.handleMouseEventLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParitySidebarMouseDragResizeAndGuide` |
+| `ui:sidebar-split` | sidebar-split | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/sidebar.go:loadSidebarResources` | `piglets/pig-slate/frontend/parity_test.go:TestParitySidebarSplitSectionsSparklinesCountdownAndInspector` |
 | `ui:split-sidebar` | split-sidebar | `PORTED` | `runtime-proven` | `piglets/pig-slate/frontend/frontend.go:Frontend` | `pty/slate-native-split-sidebar-menus-hints-and-resize-pty`; `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendSplitSidebarAndTranscriptGrouping` |
+| `ui:theme-picker` | theme-picker | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/composer_ui.go:ThemePickerComponent.currentVariant` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestShortcutsPanelAndThemePickerModalLayout` |
+| `ui:thinking-label-duration` | thinking-label-duration | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:session.renderMainAndDockLocked` | `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendSplitSidebarAndTranscriptGrouping` |
+| `ui:transcript-windowing` | transcript-windowing | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:session.parseScrollInputLocked` | `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendSplitSidebarAndTranscriptGrouping` |
+| `ui:turn-completion` | turn-completion | `PORTED` | `unit-proven` | `piglets/pig-slate/frontend/frontend.go:session.renderMainAndDockLocked` | `piglets/pig-slate/frontend/parity_test.go:TestParityClaudeToolStyleAndPersistentTurnReceipts` |
 | `ui:working-animations` | working-animations | `PORTED` | `unit-proven` | `components/pi-slate/extensions/pi-slate/working.go:ProgressFrame` | `components/pi-slate/extensions/pi-slate/slate_test.go:TestWorkingAnimationsDeterministicAndBounded`; `piglets/pig-slate/frontend/frontend_test.go:TestSlateFrontendAllProgressStylesAndConfigPath` |
+| `ux:settings-panel` | Unified SettingsPanel modal & /prompts TemplatePicker redesign | `GAP` | `unproven` | — | Blocked on halted overlay holds #1-#3 (ThemePickerComponent, PromptPickerComponent, ShortcutsPanelComponent) and PTY suite port/pig-slate-suite.json (/slate 13-item menu + /logo). |
 

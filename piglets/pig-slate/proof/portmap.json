@@ -82,7 +82,7 @@
       "status": "PORTED",
       "code": [
         {
-          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "file": "components/pi-slate/extensions/pi-slate/shortcuts_logic.go",
           "symbol": "isReservedShortcutForAction"
         },
         {
@@ -254,6 +254,2766 @@
           "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
         }
       ]
+    },
+    {
+      "id": "cmd:theme",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runThemePicker"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/lifecycle_test.go",
+          "symbol": "TestThemeCommandArgumentsAndPersistenceSemantics"
+        }
+      ]
+    },
+    {
+      "id": "backend:user-theme-fallback",
+      "status": "DESIGNED_OUT",
+      "why": "extension.go:361 explicitly notes themes are shipped verbatim via piglet.yaml themes: with no writes into user agent/themes."
+    },
+    {
+      "id": "ux:conversation-bridge",
+      "status": "GAP",
+      "why": "Blocked on host capability: upstream mounts a live TUI Component into the host chat container with direct tui.setFocus(view) and tui.getFocusedComponent() lease guards across extensions; PiG's subprocess EventBus is JSON-only and cannot pass Component handles or replace the host chat container."
+    },
+    {
+      "id": "event:agent_end",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.recordTurnEnd"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/lifecycle_test.go",
+          "symbol": "TestAgentEndRecordsLastTurnMsAndResetsClocks"
+        }
+      ]
+    },
+    {
+      "id": "api:pi.registerCommand",
+      "status": "HOST",
+      "hostRef": "Mapped to sdk.Extension.RegisterCommand."
+    },
+    {
+      "id": "api:pi.registerTool",
+      "status": "HOST",
+      "hostRef": "Extension overrides edit/write/read tools upstream."
+    },
+    {
+      "id": "api:pi.registerToolRenderer",
+      "status": "HOST",
+      "hostRef": "Mapped to sdk.Extension.ToolRenderer."
+    },
+    {
+      "id": "api:pi.registerMarkdownTransformer",
+      "status": "HOST",
+      "hostRef": "Mapped to sdk.Extension.MarkdownTransformer."
+    },
+    {
+      "id": "api:pi.getCommands",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.GetCommands()."
+    },
+    {
+      "id": "api:pi.getMcpServers",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.GetMcpServers()."
+    },
+    {
+      "id": "api:pi.exec",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.ExecWithOptions() for git branch and browser open."
+    },
+    {
+      "id": "api:pi.events.on",
+      "status": "GAP",
+      "why": "Blocked with ux:conversation-bridge (only caller of pi.events.on in upstream pi-slate)."
+    },
+    {
+      "id": "api:ctx.ui.custom",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.Custom() for overlays."
+    },
+    {
+      "id": "api:ctx.ui.select_and_input",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.Select() and ctx.Input()."
+    },
+    {
+      "id": "api:ctx.ui.notify",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.Notify()."
+    },
+    {
+      "id": "api:ctx.ui.setWidget",
+      "status": "DESIGNED_OUT",
+      "why": "Upstream uses a 0-row belowEditor widget to grab TUI handle and monkey-patch SplitView/ChatSurface; pig-slate replaces this with a native PiG Frontend slot."
+    },
+    {
+      "id": "api:ctx.ui.setTheme_getTheme_theme",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.SetTheme() / ctx.UITheme() / ctx.OnThemeChange()."
+    },
+    {
+      "id": "api:ctx.ui.setWorkingMessage",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.SetWorkingMessage()."
+    },
+    {
+      "id": "api:ctx.ui.pasteToEditor",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.PasteToEditor()."
+    },
+    {
+      "id": "api:ctx.shutdown",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.Shutdown()."
+    },
+    {
+      "id": "api:ctx.sessionManager",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.GetSessionID/GetSessionName/GetBranch."
+    },
+    {
+      "id": "api:ctx.getContextUsage",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.GetContextUsage()."
+    },
+    {
+      "id": "api:ctx.modelRegistry.isUsingOAuth",
+      "status": "HOST",
+      "hostRef": "Frontend checks s.footer.UsingSubscription."
+    },
+    {
+      "id": "api:copyToClipboard",
+      "status": "HOST",
+      "hostRef": "Mapped to ctx.CopyToClipboard()."
+    },
+    {
+      "id": "cmd:exit",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "cmd:shortcuts",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runShortcutsMenu"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestShortcutsPanelTwoStepRemovalMoveAndCompactAndApplyMessage"
+        },
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestMergeShortcutsMultiSessionSafety"
+        }
+      ]
+    },
+    {
+      "id": "cmd:logo",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "cmd:prompts",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runPromptPicker"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "cmd:slate",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:diagnostics",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.handleSlateCommand"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:surfaces",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runPromptPicker"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:density",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runPromptPicker"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:footer",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runPromptPicker"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:width",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.handleSlateCommand"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:focused",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runShortcutsMenu"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:pid",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runShortcutsMenu"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:effort-border",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "mixHexColor"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerFrameOverflowEffortColorsModelDisplayAndFooterSuppress"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:progress",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runPromptPicker"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:message-length",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.handleSlateCommand"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:theme",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runShortcutsMenu"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "subcmd:slate:bug",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runShortcutsMenu"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "pref:version",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "AllSurfaces"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "pref:surfaces",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "SaveConfigPatch"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestFreshInstallFirstSavePreservesFocusedAndFreshSurfaces"
+        }
+      ]
+    },
+    {
+      "id": "pref:composerMetadata",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "SlateConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "pref:footer",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "ParseConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "pref:density",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "SlateConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "pref:sidebarPercent",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "SlateConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "pref:focused",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.applyPatch"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestFreshInstallFirstSavePreservesFocusedAndFreshSurfaces"
+        }
+      ]
+    },
+    {
+      "id": "pref:messageLength",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "SlateConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "pref:modelDisplay",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "session.hasModalLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerFrameOverflowEffortColorsModelDisplayAndFooterSuppress"
+        }
+      ]
+    },
+    {
+      "id": "pref:showPid",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "SlateConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "pref:effortBorderColor",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "SlateConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "pref:logo",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "SlateConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "pref:progress",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "SlateConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "pref:toolStyle",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "session.renderFormCardLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "pref:shortcuts",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/composer_interaction.go",
+          "symbol": "session.updateImagePeekLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerSelectionAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "pref:sidebarSections",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/sidebar.go",
+          "symbol": "session.renderInspectorOverlayLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParitySidebarSplitSectionsSparklinesCountdownAndInspector"
+        }
+      ]
+    },
+    {
+      "id": "env:SLATE_DIFF_SPLIT_MIN_WIDTH",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/diff_tools.go",
+          "symbol": "EmphasizeRows"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestRenderDiffCardSplitAndUnifiedAndReadGrouper"
+        }
+      ]
+    },
+    {
+      "id": "env:TERM_PROGRAM",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/header_callouts.go",
+          "symbol": "SupportsPiLogo"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestHeaderAppleTerminalDisablesHalfBlockLogo"
+        }
+      ]
+    },
+    {
+      "id": "env:WSL_DISTRO_NAME_INTEROP",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/shortcuts_logic.go",
+          "symbol": "isWindowsKeys"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestWSLReservedKeysClassification"
+        }
+      ]
+    },
+    {
+      "id": "shortcut:sidebar",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "shortcut:prompts",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "shortcut:theme",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "shortcut:pid",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "shortcut:effort-border",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "shortcut:density",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "shortcut:footer",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "shortcut:clear-prompt",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/composer_interaction.go",
+          "symbol": "session.handleComposerInputLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerSelectionAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "shortcut:copy-prompt",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/composer_interaction.go",
+          "symbol": "session.handleComposerInputLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerSelectionAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "shortcut:select-all",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/composer_interaction.go",
+          "symbol": "session.handleComposerInputLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerSelectionAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "theme-tokens:56-color-and-3-export",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "lightPalette"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerFrameOverflowEffortColorsModelDisplayAndFooterSuppress"
+        }
+      ]
+    },
+    {
+      "id": "tool-card:claude:read",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/tool_cards.go",
+          "symbol": "countDiffStats"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "tool-card:claude:bash",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/tool_cards.go",
+          "symbol": "countDiffStats"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "tool-card:claude:grep",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/tool_cards.go",
+          "symbol": "countDiffStats"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "tool-card:claude:find",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/tool_cards.go",
+          "symbol": "countDiffStats"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "tool-card:claude:ls",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/tool_cards.go",
+          "symbol": "countDiffStats"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "tool-card:claude:write",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/tool_cards.go",
+          "symbol": "countDiffStats"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "tool-card:claude:edit",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/tool_cards.go",
+          "symbol": "countDiffStats"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "tool-card:claude:codemode",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/tool_cards.go",
+          "symbol": "countDiffStats"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "tool-card:claude:recall",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/tool_cards.go",
+          "symbol": "countDiffStats"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "tool-reg:edit",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/diff_tools.go",
+          "symbol": "RenderDiffCard"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestRenderDiffCardSyntaxHighlighting"
+        }
+      ]
+    },
+    {
+      "id": "tool-reg:write",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/diff_write_highlight.go",
+          "symbol": "buildSimpleUnifiedPatch"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestBeforeWriteAndWriteDiffSnapshotAnd256KiBOmission"
+        }
+      ]
+    },
+    {
+      "id": "tool-reg:read",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/diff_tools.go",
+          "symbol": "InstallReadToolRenderer"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestRenderDiffCardSplitAndUnifiedAndReadGrouper"
+        },
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendMarkdownCodeBlocksDiffsAndToolGroupToggle"
+        },
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityPerGroupMouseClickToggle"
+        }
+      ]
+    },
+    {
+      "id": "ui:tool-groups",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "session.renderMainAndDockLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityPerGroupMouseClickToggle"
+        }
+      ]
+    },
+    {
+      "id": "anim:waves",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/working.go",
+          "symbol": "ProgressFrame"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestWorkingAnimationsDeterministicAndBounded"
+        },
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendAllProgressStylesAndConfigPath"
+        }
+      ]
+    },
+    {
+      "id": "anim:dna-helix",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/working.go",
+          "symbol": "ProgressFrame"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestWorkingAnimationsDeterministicAndBounded"
+        },
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendAllProgressStylesAndConfigPath"
+        }
+      ]
+    },
+    {
+      "id": "anim:snake",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/working.go",
+          "symbol": "ProgressFrame"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestWorkingAnimationsDeterministicAndBounded"
+        },
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendAllProgressStylesAndConfigPath"
+        }
+      ]
+    },
+    {
+      "id": "anim:cylon-scanner",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/working.go",
+          "symbol": "ProgressFrame"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestWorkingAnimationsDeterministicAndBounded"
+        },
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendAllProgressStylesAndConfigPath"
+        }
+      ]
+    },
+    {
+      "id": "anim:working-words",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.syncWorkingThinkingMessage"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestTokenRateThinkingFoldAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "ui:header",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/header_callouts.go",
+          "symbol": "PiLogoLines"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestRenderSlateHeaderAndCallouts"
+        }
+      ]
+    },
+    {
+      "id": "ui:callouts",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/header_callouts.go",
+          "symbol": "RenderSlateHeader"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestRenderSlateHeaderAndCallouts"
+        }
+      ]
+    },
+    {
+      "id": "ui:footer-suppress",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "session.renderMainAndDockLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerFrameOverflowEffortColorsModelDisplayAndFooterSuppress"
+        }
+      ]
+    },
+    {
+      "id": "ui:composer-frame",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "renderWrappedEditorLinesWithCursor"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerFrameOverflowEffortColorsModelDisplayAndFooterSuppress"
+        }
+      ]
+    },
+    {
+      "id": "ui:composer-selection",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/composer_interaction.go",
+          "symbol": "session.composerShortcutKeysLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerSelectionAndImagePlaceholders"
+        },
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerPasteClickToggleAndExpandedCopy"
+        }
+      ]
+    },
+    {
+      "id": "ui:composer-image-placeholders",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/composer_interaction.go",
+          "symbol": "resolveImagePathCandidate"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityComposerSelectionAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "ui:sidebar-split",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/sidebar.go",
+          "symbol": "loadSidebarResources"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParitySidebarSplitSectionsSparklinesCountdownAndInspector"
+        }
+      ]
+    },
+    {
+      "id": "ui:sidebar-mouse-resize",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "session.handleMouseEventLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParitySidebarMouseDragResizeAndGuide"
+        }
+      ]
+    },
+    {
+      "id": "ui:sidebar-inspector",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/sidebar.go",
+          "symbol": "loadSidebarResources"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParitySidebarSplitSectionsSparklinesCountdownAndInspector"
+        }
+      ]
+    },
+    {
+      "id": "ui:theme-picker",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/composer_ui.go",
+          "symbol": "ThemePickerComponent.currentVariant"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestShortcutsPanelAndThemePickerModalLayout"
+        }
+      ]
+    },
+    {
+      "id": "ui:shortcuts-panel",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/composer_ui.go",
+          "symbol": "ShortcutActionSpecs"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestShortcutsPanelTwoStepRemovalMoveAndCompactAndApplyMessage"
+        }
+      ]
+    },
+    {
+      "id": "ui:prompt-picker",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/composer_ui.go",
+          "symbol": "ThemePickerComponent.HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestThemePickerAndPromptPickerAndInspectorInteraction"
+        }
+      ]
+    },
+    {
+      "id": "ui:transcript-windowing",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "session.parseScrollInputLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendSplitSidebarAndTranscriptGrouping"
+        }
+      ]
+    },
+    {
+      "id": "ui:turn-completion",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "session.renderMainAndDockLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/parity_test.go",
+          "symbol": "TestParityClaudeToolStyleAndPersistentTurnReceipts"
+        }
+      ]
+    },
+    {
+      "id": "ui:thinking-label-duration",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend.go",
+          "symbol": "session.renderMainAndDockLocked"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-slate/frontend/frontend_test.go",
+          "symbol": "TestSlateFrontendSplitSidebarAndTranscriptGrouping"
+        }
+      ]
+    },
+    {
+      "id": "ui:empty-error-config",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "ParseConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestParseConfigFreshAndLegacyAndMalformed"
+        }
+      ]
+    },
+    {
+      "id": "event:session_start",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:agent_start",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:model_select",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:thinking_level_select",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:message_start",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestTokenRateThinkingFoldAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "event:message_update",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestTokenRateThinkingFoldAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "event:message_end",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestTokenRateThinkingFoldAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "event:session_info_changed",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:before_agent_start",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:tool_execution_start",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:tool_execution_end",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:turn_end",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:agent_settled",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:session_compact",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:session_tree",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:session_shutdown",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:resources_discover",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "event:input",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestTokenRateThinkingFoldAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "event:tool_call",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.wire"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestRenderDiffCardSplitAndUnifiedAndReadGrouper"
+        }
+      ]
+    },
+    {
+      "id": "api:pi.registerShortcut",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.registerConfiguredShortcuts"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "api:pi.getAllTools",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.onSessionStart"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "api:ctx.ui.setHeader_and_setFooter",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.onSessionStart"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "api:ctx.ui.setEditorComponent",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.onSessionStart"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestSlateComposerImplementsEditorNativeAutocomplete"
+        }
+      ]
+    },
+    {
+      "id": "api:ctx.reload_and_waitForIdle",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runShortcutsMenu"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestExtensionFactoryRegistersAllCommands"
+        }
+      ]
+    },
+    {
+      "id": "api:ctx.isProjectTrusted",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.refreshResources"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestTokenRateThinkingFoldAndImagePlaceholders"
+        }
+      ]
+    },
+    {
+      "id": "theme:black-metal",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/black-metal.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-blue",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-blue.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-default",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-default.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-flamingo",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-flamingo.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-green",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-green.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-lavender",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-lavender.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-maroon",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-maroon.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-mauve",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-mauve.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-peach",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-peach.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-pink",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-pink.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-red",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-red.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-rosewater",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-rosewater.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-sapphire",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-sapphire.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-sky",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-sky.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-teal",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-teal.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe-yellow",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-frappe-yellow.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-blue",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-blue.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-default",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-default.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-flamingo",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-flamingo.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-green",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-green.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-lavender",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-lavender.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-maroon",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-maroon.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-mauve",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-mauve.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-peach",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-peach.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-pink",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-pink.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-red",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-red.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-rosewater",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-rosewater.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-sapphire",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-sapphire.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-sky",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-sky.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-teal",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-teal.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-latte-yellow",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-latte-yellow.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-blue",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-blue.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-default",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-default.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-flamingo",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-flamingo.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-green",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-green.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-lavender",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-lavender.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-maroon",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-maroon.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-mauve",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-mauve.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-peach",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-peach.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-pink",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-pink.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-red",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-red.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-rosewater",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-rosewater.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-sapphire",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-sapphire.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-sky",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-sky.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-teal",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-teal.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato-yellow",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-macchiato-yellow.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-mocha-blue",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-mocha-blue.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-mocha-default",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-mocha-default.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-mocha-flamingo",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-mocha-flamingo.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-mocha-green",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-mocha-green.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-mocha-lavender",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/themes/catppuccin-mocha-lavender.json",
+          "symbol": "\"name\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestAll63ShippedThemeFilesMatchCatalog"
+        }
+      ]
+    },
+    {
+      "id": "command:skills",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/extension.go",
+          "symbol": "slateState.runSkillPicker"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestSlateV045ConfigParsingAndSkillCommand"
+        }
+      ]
+    },
+    {
+      "id": "pref:sidebarStyle",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "ParseConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestSlateV045ConfigParsingAndSkillCommand"
+        }
+      ]
+    },
+    {
+      "id": "pref:sidebarTokenDetails",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "ParseConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestSlateV045ConfigParsingAndSkillCommand"
+        }
+      ]
+    },
+    {
+      "id": "pref:sessionLabel",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/config.go",
+          "symbol": "ParseConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pi-slate/extensions/pi-slate/slate_test.go",
+          "symbol": "TestSlateV045ConfigParsingAndSkillCommand"
+        }
+      ]
+    },
+    {
+      "id": "ux:settings-panel",
+      "status": "GAP",
+      "why": "Blocked on halted overlay holds #1-#3 (ThemePickerComponent, PromptPickerComponent, ShortcutsPanelComponent) and PTY suite port/pig-slate-suite.json (/slate 13-item menu + /logo)."
+    },
+    {
+      "id": "ui:rounded-chrome-and-sidebar-styles",
+      "status": "GAP",
+      "why": "Blocked on #206 (piglets/pig-slate/frontend/ freeze): rounded composer/sidebar borders, compact sidebar rendering, token details display, session label chrome, and bigDigits removal."
     }
   ]
 }
