@@ -4,7 +4,6 @@ name: pig-slate
 description: "PiG with pi-slate fused as a single Go binary: 63 themes, live split-pane session sidebar, transcript windowing, grouped tool cards, split/unified diff cards, GitHub callouts, and bordered composer with working animations."
 release:
   version: 0.1.0
-  changelog: ./CHANGELOG.md
 build:
   extensionRealization: fused
   targets: [linux/amd64, linux/arm64, darwin/arm64, darwin/amd64, windows/amd64]
@@ -21,17 +20,10 @@ discovery:
   extensions: [user, workspace]
   skills: [user, workspace]
 contextFiles: trusted-only
-projectTrust:
-  paths:
-    - .pi/mcp.json
-    - .pi/skills
-    - .pi/prompts
+# PiG v0.9.5 has no projectTrust.paths. Slate requires an explicit trust
+# decision before reading project MCP config or enabling sidebar resources.
 settings:
   quietStartup: false
-  startupNoticeStyle: framed
-  startupChangelogMode: summary
-  autocompleteStyle: classic
-  autocompleteMaxVisible: 5
 themes:
   - name: black-metal
     origins: [package:pi-slate]

@@ -12,11 +12,12 @@
         "Gagan Devagiri"
       ],
       "url": "https://github.com/GaganSD/coding-agent-toolkit",
-      "revision": "fa6f2a9f0a346a727af589d8c028fe61491eaa16",
+      "revision": "80e67195760c16c363c99fffd9982c0c7777257c",
       "path": "extensions/pi-slate",
       "license": "MIT",
       "licenseFile": "LICENSE",
-      "attributionFile": "CREDITS.md"
+      "attributionFile": "CREDITS.md",
+      "notes": "Extension-side pi-slate-v0.4.5 (80e67195760c: /skills picker, sidebarStyle, sidebarTokenDetails, sessionLabel, /slate subcommands); halted #1-#3 overlay items remain explicitly blocked as GAP."
     }
   ]
 }

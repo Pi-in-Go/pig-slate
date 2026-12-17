@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
-	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
+	sdk "github.com/Pi-in-Go/PiG/extensions/sdk"
+	"github.com/Pi-in-Go/PiG/extensions/sdk/tui"
 )
 
 const (
@@ -317,10 +317,8 @@ func NewSlateComposer(base *sdk.Editor, snapshot func() ComposerSnapshot, copyFn
 func (c *SlateComposer) EmbedWorkingStatus() bool { return true }
 
 // NativeAutocomplete tells PiG's host to keep its native `/` and `@` autocomplete popups
-// while SlateComposer wraps the editor.
+// while SlateComposer wraps the editor (when supported by the host SDK).
 func (c *SlateComposer) NativeAutocomplete() bool { return true }
-
-var _ sdk.EditorNativeAutocomplete = (*SlateComposer)(nil)
 
 // SetWorkingStatusIndicator receives host working/retry/compaction status updates.
 func (c *SlateComposer) SetWorkingStatusIndicator(status *sdk.EditorStatus) {

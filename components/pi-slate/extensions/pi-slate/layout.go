@@ -287,6 +287,8 @@ type SlateParsedArgs struct {
 	HasSurfaces      bool
 	Density          string
 	Footer           string
+	SidebarStyle     string
+	SessionLabel     string
 	Progress         string
 	Width            *int
 	HasWidth         bool
@@ -372,13 +374,29 @@ func ParseSlateArgs(raw string) SlateParsedArgs {
 			return SlateParsedArgs{}
 		}
 		return SlateParsedArgs{OK: true, Kind: "width", Width: p, HasWidth: true}
-	case "focused", "pid", "effort-border":
+	case "focused", "pid", "effort-border", "token-details":
 		if tail == "" {
 			return SlateParsedArgs{OK: true, Kind: head}
 		}
 		if tail == "on" || tail == "off" {
 			b := tail == "on"
 			return SlateParsedArgs{OK: true, Kind: head, BoolVal: &b}
+		}
+		return SlateParsedArgs{}
+	case "style":
+		if tail == "" {
+			return SlateParsedArgs{OK: true, Kind: "style"}
+		}
+		if IsSidebarStyle(tail) {
+			return SlateParsedArgs{OK: true, Kind: "style", SidebarStyle: tail}
+		}
+		return SlateParsedArgs{}
+	case "session-label":
+		if tail == "" {
+			return SlateParsedArgs{OK: true, Kind: "session-label"}
+		}
+		if IsSessionLabelMode(tail) {
+			return SlateParsedArgs{OK: true, Kind: "session-label", SessionLabel: tail}
 		}
 		return SlateParsedArgs{}
 	case "progress":
@@ -436,6 +454,16 @@ var slateCompletions = []string{
 	"width narrow",
 	"width medium",
 	"width wide",
+	"style",
+	"style default",
+	"style compact",
+	"token-details",
+	"token-details on",
+	"token-details off",
+	"session-label",
+	"session-label id",
+	"session-label name",
+	"session-label off",
 	"focused",
 	"focused on",
 	"focused off",

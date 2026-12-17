@@ -11,32 +11,34 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MichaelKinsy/PiG/extensions/sdk"
+	"github.com/Pi-in-Go/PiG/extensions/sdk"
 )
 
 // testTrustHost speaks the PiG extension protocol over net.Pipe so tests can
 // drive Extension() end-to-end with a real sdk.Context answering
-// projectTrustState ("trusted", "refused", "undecided") or an old host error.
+// isProjectTrusted (true/false) or an old host error.
 type testTrustHost struct {
 	t               *testing.T
 	conn            net.Conn
 	done            chan error
-	trustState      string // "trusted", "refused", "undecided"
-	oldHost         bool   // rejects projectTrustState as unknown method
+	trusted         bool
+	oldHost         bool // rejects isProjectTrusted as unknown method
 	eventHandlers   map[string]int
 	statuses        map[string]string
 	notifications   []string
 	pendingCustomID string
+	themeSets       []string // ui.setTheme requests, in order
+	customOpened    int      // ui.custom overlays opened
 }
 
-func startTestTrustHost(t *testing.T, cwd string, trustState string, oldHost bool) *testTrustHost {
+func startTestTrustHost(t *testing.T, cwd string, trusted bool, oldHost bool) *testTrustHost {
 	t.Helper()
 	c1, c2 := net.Pipe()
 	h := &testTrustHost{
 		t:             t,
 		conn:          c1,
 		done:          make(chan error, 1),
-		trustState:    trustState,
+		trusted:       trusted,
 		oldHost:       oldHost,
 		eventHandlers: make(map[string]int),
 		statuses:      make(map[string]string),
@@ -222,16 +224,19 @@ func (h *testTrustHost) pumpUntilResponse(reqID string) {
 						}
 					}
 				}
-			case "projectTrustState":
-				if h.oldHost {
-					callErr = map[string]any{"code": "unknown_method", "message": "unknown host method: projectTrustState"}
-				} else {
-					result = map[string]any{"state": h.trustState}
+			case "ui.setTheme":
+				if args, ok := callObj["args"].(map[string]any); ok {
+					if name, ok := args["theme"].(string); ok {
+						h.themeSets = append(h.themeSets, name)
+					}
 				}
+				result = map[string]any{"success": true}
 			case "isProjectTrusted":
-				// Even if an old host answers true here, pi-slate must only trust
-				// when projectTrustState == "trusted".
-				result = map[string]any{"trusted": true}
+				if h.oldHost {
+					callErr = map[string]any{"code": "unknown_method", "message": "unknown host method: isProjectTrusted"}
+				} else {
+					result = map[string]any{"trusted": h.trusted}
+				}
 			case "getCommands":
 				result = map[string]any{"commands": []any{}}
 			case "getMcpServers":
@@ -253,6 +258,7 @@ func (h *testTrustHost) pumpUntilResponse(reqID string) {
 			case "getTheme":
 				result = map[string]any{"theme": map[string]any{"name": "dark"}}
 			case "ui.custom":
+				h.customOpened++
 				h.pendingCustomID = callID
 				continue
 			}
@@ -292,26 +298,64 @@ func TestProjectTrustGatesProjectMCPConfigAndTrustStatus(t *testing.T) {
 	}
 
 	cases := []struct {
-		name        string
-		state       string
-		oldHost     bool
-		wantTrusted bool
+		name         string
+		hostTrusted  bool
+		trustFileVal *bool // nil = undecided (no entry in trust.json)
+		defaultTrust string
+		oldHost      bool
+		wantTrusted  bool
 	}{
-		{name: "trusted reads project .pi/mcp.json and publishes trust status", state: string(sdk.ProjectTrustStateTrusted), wantTrusted: true},
-		{name: "refused skips project .pi/mcp.json and clears trust status", state: string(sdk.ProjectTrustStateRefused), wantTrusted: false},
-		{name: "undecided skips project .pi/mcp.json and clears trust status", state: string(sdk.ProjectTrustStateUndecided), wantTrusted: false},
-		{name: "old host without projectTrustState is not trusted", oldHost: true, wantTrusted: false},
+		{name: "trusted reads project .pi/mcp.json and publishes trust status", hostTrusted: true, trustFileVal: new(true), wantTrusted: true},
+		{name: "defaultProjectTrust always reads project .pi/mcp.json", hostTrusted: true, defaultTrust: "always", wantTrusted: true},
+		{name: "refused skips project .pi/mcp.json and clears trust status", hostTrusted: false, trustFileVal: new(false), wantTrusted: false},
+		{name: "undecided skips project .pi/mcp.json even if host IsProjectTrusted is true", hostTrusted: true, trustFileVal: nil, wantTrusted: false},
+		{name: "explicit false in trust.json overrides defaultProjectTrust always", hostTrusted: true, trustFileVal: new(false), defaultTrust: "always", wantTrusted: false},
+		{name: "old host without isProjectTrusted is not trusted", hostTrusted: true, trustFileVal: new(true), oldHost: true, wantTrusted: false},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := makeRepo(t)
-			t.Setenv("HOME", t.TempDir())
+			home := t.TempDir()
+			agentDir := filepath.Join(home, ".pig", "agent")
+			if err := os.MkdirAll(agentDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if tc.trustFileVal != nil {
+				rawTrust, err := json.Marshal(map[string]bool{repo: *tc.trustFileVal})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(agentDir, "trust.json"), rawTrust, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.defaultTrust != "" {
+				rawSettings, err := json.Marshal(map[string]string{"defaultProjectTrust": tc.defaultTrust})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), rawSettings, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			t.Setenv("HOME", home)
 			t.Setenv("PIG_CODING_AGENT_DIR", "")
 			t.Setenv("PI_CODING_AGENT_DIR", "")
 			t.Setenv("PIG_EXT_HOST_INFO", "")
 
-			h := startTestTrustHost(t, repo, tc.state, tc.oldHost)
+			customFrontendCheckMu.Lock()
+			prevFE := customFrontendCheckFn
+			customFrontendCheckFn = func(sdk.Context) bool { return true }
+			customFrontendCheckMu.Unlock()
+			t.Cleanup(func() {
+				customFrontendCheckMu.Lock()
+				customFrontendCheckFn = prevFE
+				customFrontendCheckMu.Unlock()
+			})
+
+			h := startTestTrustHost(t, repo, tc.hostTrusted, tc.oldHost)
 			defer h.close()
 
 			h.sendEvent(sdk.EventSessionStart, map[string]any{})
@@ -334,7 +378,7 @@ func TestProjectTrustGatesProjectMCPConfigAndTrustStatus(t *testing.T) {
 				t.Fatalf("trusted project should have read malformed .pi/mcp.json; diagnostics=%q", diagText)
 			}
 			if !tc.wantTrusted && sawProjectReadErr {
-				t.Fatalf("untrusted project must not read .pi/mcp.json; diagnostics=%q", diagText)
+				t.Fatalf("untrusted/undecided project must not read .pi/mcp.json; diagnostics=%q", diagText)
 			}
 		})
 	}
@@ -344,16 +388,27 @@ func TestPublishTrustStatusSkippedOutsideCustomFrontend(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		mode     string
+		hasUI    bool
 		frontend bool
 	}{
-		{name: "rpc mode emits no setStatus", mode: "rpc", frontend: false},
-		{name: "print mode emits no setStatus", mode: "print", frontend: false},
-		{name: "json mode emits no setStatus", mode: "json", frontend: false},
-		{name: "stock TUI without custom frontend emits no setStatus", mode: "tui", frontend: false},
+		{name: "rpc mode emits no setStatus", mode: "rpc", hasUI: true, frontend: false},
+		{name: "print mode emits no setStatus", mode: "print", hasUI: false, frontend: false},
+		{name: "json mode emits no setStatus", mode: "json", hasUI: false, frontend: false},
+		{name: "headless TUI without UI emits no setStatus", mode: "tui", hasUI: false, frontend: false},
+		{name: "stock TUI without custom frontend emits no setStatus", mode: "tui", hasUI: true, frontend: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := t.TempDir()
-			t.Setenv("HOME", t.TempDir())
+			home := t.TempDir()
+			agentDir := filepath.Join(home, ".pig", "agent")
+			if err := os.MkdirAll(agentDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			rawTrust, _ := json.Marshal(map[string]bool{repo: true})
+			if err := os.WriteFile(filepath.Join(agentDir, "trust.json"), rawTrust, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("HOME", home)
 			t.Setenv("PIG_CODING_AGENT_DIR", "")
 			t.Setenv("PI_CODING_AGENT_DIR", "")
 			t.Setenv("PIG_EXT_HOST_INFO", "")
@@ -363,7 +418,7 @@ func TestPublishTrustStatusSkippedOutsideCustomFrontend(t *testing.T) {
 				t:             t,
 				conn:          c1,
 				done:          make(chan error, 1),
-				trustState:    string(sdk.ProjectTrustStateTrusted),
+				trusted:       true,
 				eventHandlers: make(map[string]int),
 				statuses:      make(map[string]string),
 			}
@@ -387,14 +442,14 @@ func TestPublishTrustStatusSkippedOutsideCustomFrontend(t *testing.T) {
 					"cwd":   repo,
 					"mode":  tc.mode,
 					"width": 100,
-					"state": map[string]any{"hasUI": tc.mode == "tui" || tc.mode == "rpc", "frontend": tc.frontend},
+					"state": map[string]any{"hasUI": tc.hasUI, "frontend": tc.frontend},
 				},
 			})
 			defer h.close()
 
 			h.sendEvent(sdk.EventSessionStart, map[string]any{})
 			if _, exists := h.statuses[statusKeyProjectTrust]; exists {
-				t.Fatalf("mode=%s frontend=%v unexpectedly published %q status", tc.mode, tc.frontend, statusKeyProjectTrust)
+				t.Fatalf("mode=%s hasUI=%v frontend=%v unexpectedly published %q status", tc.mode, tc.hasUI, tc.frontend, statusKeyProjectTrust)
 			}
 		})
 	}

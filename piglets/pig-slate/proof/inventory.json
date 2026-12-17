@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "upstream": {
     "name": "pi-slate",
-    "version": "0.4.3",
+    "version": "0.4.5",
     "repoUrl": "https://github.com/GaganSD/coding-agent-toolkit",
-    "commit": "fa6f2a9f0a346a727af589d8c028fe61491eaa16",
-    "extractedAt": "2026-12-05",
-    "extractor": "pi-slate-0.4.3-source"
+    "commit": "80e67195760c16c363c99fffd9982c0c7777257c",
+    "extractedAt": "2026-12-13",
+    "extractor": "pi-slate-0.4.5-source"
   },
   "items": [
     {
@@ -99,6 +99,1315 @@
       "name": "slate-63-themes",
       "description": "All 63 shipped Slate theme JSONs (Catppuccin Latte/Frappe/Macchiato/Mocha accents, Tokyo Night, Black Metal)",
       "upstreamRef": "pi-slate/themes.ts"
+    },
+    {
+      "id": "cmd:theme",
+      "category": "command",
+      "name": "theme",
+      "description": "/theme — Choose a theme with live preview (accepts optional 'slate' arg)",
+      "upstreamRef": "extensions/pi-slate/index.ts:1101"
+    },
+    {
+      "id": "backend:user-theme-fallback",
+      "category": "theme",
+      "name": "user-theme-fallback",
+      "description": "User-directory fallback theme copy (~/.pi/agent/themes/slate-*.json) + migration",
+      "upstreamRef": "extensions/pi-slate/user-theme.ts:36"
+    },
+    {
+      "id": "ux:conversation-bridge",
+      "category": "config",
+      "name": "conversation-bridge",
+      "description": "Subagent UI host bridge (pi.events 'subagent:ui-host-request' v1 handshake: mount/bindDown/focusEditor)",
+      "upstreamRef": "extensions/pi-slate/conversation-bridge.ts:6"
+    },
+    {
+      "id": "event:agent_end",
+      "category": "api",
+      "name": "agent_end",
+      "description": "Event handler: pi.on('agent_end')",
+      "upstreamRef": "extensions/pi-slate/index.ts:740"
+    },
+    {
+      "id": "api:pi.registerCommand",
+      "category": "api",
+      "name": "pi.registerCommand",
+      "description": "Pi API reliance: pi.registerCommand",
+      "upstreamRef": "extensions/pi-slate/index.ts:1095"
+    },
+    {
+      "id": "api:pi.registerTool",
+      "category": "api",
+      "name": "pi.registerTool",
+      "description": "Pi API reliance: pi.registerTool",
+      "upstreamRef": "extensions/pi-slate/diff.ts:124"
+    },
+    {
+      "id": "api:pi.registerToolRenderer",
+      "category": "api",
+      "name": "pi.registerToolRenderer",
+      "description": "Pi API reliance: pi.registerToolRenderer",
+      "upstreamRef": "extensions/pi-slate/tool-style.ts:136"
+    },
+    {
+      "id": "api:pi.registerMarkdownTransformer",
+      "category": "api",
+      "name": "pi.registerMarkdownTransformer",
+      "description": "Pi API reliance: pi.registerMarkdownTransformer",
+      "upstreamRef": "extensions/pi-slate/index.ts:294"
+    },
+    {
+      "id": "api:pi.getCommands",
+      "category": "api",
+      "name": "pi.getCommands",
+      "description": "Pi API reliance: pi.getCommands",
+      "upstreamRef": "extensions/pi-slate/index.ts:427"
+    },
+    {
+      "id": "api:pi.getMcpServers",
+      "category": "api",
+      "name": "pi.getMcpServers",
+      "description": "Pi API reliance: pi.getMcpServers",
+      "upstreamRef": "extensions/pi-slate/index.ts:434"
+    },
+    {
+      "id": "api:pi.exec",
+      "category": "api",
+      "name": "pi.exec",
+      "description": "Pi API reliance: pi.exec",
+      "upstreamRef": "extensions/pi-slate/index.ts:1024"
+    },
+    {
+      "id": "api:pi.events.on",
+      "category": "api",
+      "name": "pi.events.on",
+      "description": "Pi API reliance: pi.events.on",
+      "upstreamRef": "extensions/pi-slate/conversation-bridge.ts:15"
+    },
+    {
+      "id": "api:ctx.ui.custom",
+      "category": "api",
+      "name": "ctx.ui.custom",
+      "description": "Pi API reliance: ctx.ui.custom",
+      "upstreamRef": "extensions/pi-slate/theme-selector.ts:234"
+    },
+    {
+      "id": "api:ctx.ui.select_and_input",
+      "category": "api",
+      "name": "ctx.ui.select_and_input",
+      "description": "Pi API reliance: ctx.ui.select_and_input",
+      "upstreamRef": "extensions/pi-slate/index.ts:1135"
+    },
+    {
+      "id": "api:ctx.ui.notify",
+      "category": "api",
+      "name": "ctx.ui.notify",
+      "description": "Pi API reliance: ctx.ui.notify",
+      "upstreamRef": "extensions/pi-slate/index.ts:889"
+    },
+    {
+      "id": "api:ctx.ui.setWidget",
+      "category": "api",
+      "name": "ctx.ui.setWidget",
+      "description": "Pi API reliance: ctx.ui.setWidget",
+      "upstreamRef": "extensions/pi-slate/index.ts:583"
+    },
+    {
+      "id": "api:ctx.ui.setTheme_getTheme_theme",
+      "category": "api",
+      "name": "ctx.ui.setTheme_getTheme_theme",
+      "description": "Pi API reliance: ctx.ui.setTheme_getTheme_theme",
+      "upstreamRef": "extensions/pi-slate/theme-selector.ts:226"
+    },
+    {
+      "id": "api:ctx.ui.setWorkingMessage",
+      "category": "api",
+      "name": "ctx.ui.setWorkingMessage",
+      "description": "Pi API reliance: ctx.ui.setWorkingMessage",
+      "upstreamRef": "extensions/pi-slate/index.ts:713"
+    },
+    {
+      "id": "api:ctx.ui.pasteToEditor",
+      "category": "api",
+      "name": "ctx.ui.pasteToEditor",
+      "description": "Pi API reliance: ctx.ui.pasteToEditor",
+      "upstreamRef": "extensions/pi-slate/prompts.ts:172"
+    },
+    {
+      "id": "api:ctx.shutdown",
+      "category": "api",
+      "name": "ctx.shutdown",
+      "description": "Pi API reliance: ctx.shutdown",
+      "upstreamRef": "extensions/pi-slate/exit.ts:6"
+    },
+    {
+      "id": "api:ctx.sessionManager",
+      "category": "api",
+      "name": "ctx.sessionManager",
+      "description": "Pi API reliance: ctx.sessionManager",
+      "upstreamRef": "extensions/pi-slate/index.ts:404"
+    },
+    {
+      "id": "api:ctx.getContextUsage",
+      "category": "api",
+      "name": "ctx.getContextUsage",
+      "description": "Pi API reliance: ctx.getContextUsage",
+      "upstreamRef": "extensions/pi-slate/context-usage.ts:50"
+    },
+    {
+      "id": "api:ctx.modelRegistry.isUsingOAuth",
+      "category": "api",
+      "name": "ctx.modelRegistry.isUsingOAuth",
+      "description": "Pi API reliance: ctx.modelRegistry.isUsingOAuth",
+      "upstreamRef": "extensions/pi-slate/index.ts:415"
+    },
+    {
+      "id": "api:copyToClipboard",
+      "category": "api",
+      "name": "copyToClipboard",
+      "description": "Pi API reliance: copyToClipboard",
+      "upstreamRef": "extensions/pi-slate/copy-feedback.ts:1"
+    },
+    {
+      "id": "cmd:exit",
+      "category": "command",
+      "name": "exit",
+      "description": "/exit — Quit Pi",
+      "upstreamRef": "extensions/pi-slate/exit.ts:4"
+    },
+    {
+      "id": "cmd:shortcuts",
+      "category": "command",
+      "name": "shortcuts",
+      "description": "/shortcuts — Assign keyboard shortcuts to Slate actions",
+      "upstreamRef": "extensions/pi-slate/index.ts:1095"
+    },
+    {
+      "id": "cmd:logo",
+      "category": "command",
+      "name": "logo",
+      "description": "/logo [original|minimal] — Toggle or set header logo style with completions",
+      "upstreamRef": "extensions/pi-slate/index.ts:1109"
+    },
+    {
+      "id": "cmd:prompts",
+      "category": "command",
+      "name": "prompts",
+      "description": "/prompts — Search and insert a prompt template into the composer",
+      "upstreamRef": "extensions/pi-slate/prompts.ts:201"
+    },
+    {
+      "id": "cmd:slate",
+      "category": "command",
+      "name": "slate",
+      "description": "/slate — Interactive 13-item Slate settings menu + subcommand dispatcher with completions",
+      "upstreamRef": "extensions/pi-slate/index.ts:1123"
+    },
+    {
+      "id": "subcmd:slate:diagnostics",
+      "category": "command",
+      "name": "slate:diagnostics",
+      "description": "/slate diagnostics — Show Slate diagnostics report",
+      "upstreamRef": "extensions/pi-slate/index.ts:1159"
+    },
+    {
+      "id": "subcmd:slate:surfaces",
+      "category": "command",
+      "name": "slate:surfaces",
+      "description": "/slate surfaces [set <names...>|full|none] — Inspect or configure owned surfaces",
+      "upstreamRef": "extensions/pi-slate/index.ts:1166"
+    },
+    {
+      "id": "subcmd:slate:density",
+      "category": "command",
+      "name": "slate:density",
+      "description": "/slate density [comfortable|compact] — Switch composer spacing",
+      "upstreamRef": "extensions/pi-slate/index.ts:1175"
+    },
+    {
+      "id": "subcmd:slate:footer",
+      "category": "command",
+      "name": "slate:footer",
+      "description": "/slate footer [standard|minimal] — Switch composer metadata detail level",
+      "upstreamRef": "extensions/pi-slate/index.ts:1182"
+    },
+    {
+      "id": "subcmd:slate:width",
+      "category": "command",
+      "name": "slate:width",
+      "description": "/slate width [default|narrow|medium|wide|<percent>] — Set sidebar width",
+      "upstreamRef": "extensions/pi-slate/index.ts:1211"
+    },
+    {
+      "id": "subcmd:slate:focused",
+      "category": "command",
+      "name": "slate:focused",
+      "description": "/slate focused [on|off] — Toggle focused mode (hide/show sidebar)",
+      "upstreamRef": "extensions/pi-slate/index.ts:1196"
+    },
+    {
+      "id": "subcmd:slate:pid",
+      "category": "command",
+      "name": "slate:pid",
+      "description": "/slate pid [on|off] — Toggle PID display in composer top border",
+      "upstreamRef": "extensions/pi-slate/index.ts:1201"
+    },
+    {
+      "id": "subcmd:slate:effort-border",
+      "category": "command",
+      "name": "slate:effort-border",
+      "description": "/slate effort-border [on|off] — Toggle effort-colored composer border",
+      "upstreamRef": "extensions/pi-slate/index.ts:1206"
+    },
+    {
+      "id": "subcmd:slate:progress",
+      "category": "command",
+      "name": "slate:progress",
+      "description": "/slate progress [waves|dna-helix|snake|cylon-scanner] — Select working animation",
+      "upstreamRef": "extensions/pi-slate/index.ts:1189"
+    },
+    {
+      "id": "subcmd:slate:message-length",
+      "category": "command",
+      "name": "slate:message-length",
+      "description": "/slate message-length [default|all|<count>] — Set visible transcript message window",
+      "upstreamRef": "extensions/pi-slate/index.ts:1216"
+    },
+    {
+      "id": "subcmd:slate:theme",
+      "category": "command",
+      "name": "slate:theme",
+      "description": "/slate theme — Open the theme picker",
+      "upstreamRef": "extensions/pi-slate/index.ts:1233"
+    },
+    {
+      "id": "subcmd:slate:bug",
+      "category": "command",
+      "name": "slate:bug",
+      "description": "/slate bug — Open GitHub issues URL in system browser",
+      "upstreamRef": "extensions/pi-slate/index.ts:1228"
+    },
+    {
+      "id": "pref:version",
+      "category": "config",
+      "name": "version",
+      "description": "pi-slate.json: version (default 1)",
+      "upstreamRef": "extensions/pi-slate/surfaces.ts:3"
+    },
+    {
+      "id": "pref:surfaces",
+      "category": "config",
+      "name": "surfaces",
+      "description": "pi-slate.json: surfaces (fresh default ['editor','sidebar','tool-cards']; legacy default all 6)",
+      "upstreamRef": "extensions/pi-slate/surfaces.ts:4"
+    },
+    {
+      "id": "pref:composerMetadata",
+      "category": "config",
+      "name": "composerMetadata",
+      "description": "pi-slate.json: composerMetadata (default 'standard'; values 'standard'|'minimal')",
+      "upstreamRef": "extensions/pi-slate/surfaces.ts:22"
+    },
+    {
+      "id": "pref:footer",
+      "category": "config",
+      "name": "footer",
+      "description": "pi-slate.json: footer (legacy mirror of composerMetadata)",
+      "upstreamRef": "extensions/pi-slate/index.ts:207"
+    },
+    {
+      "id": "pref:density",
+      "category": "config",
+      "name": "density",
+      "description": "pi-slate.json: density (default 'comfortable'; values 'comfortable'|'compact')",
+      "upstreamRef": "extensions/pi-slate/index.ts:165"
+    },
+    {
+      "id": "pref:sidebarPercent",
+      "category": "config",
+      "name": "sidebarPercent",
+      "description": "pi-slate.json: sidebarPercent (default undefined -> 20% capped at 40 cols; 0..80)",
+      "upstreamRef": "extensions/pi-slate/index.ts:155"
+    },
+    {
+      "id": "pref:focused",
+      "category": "config",
+      "name": "focused",
+      "description": "pi-slate.json: focused (default true — sidebar hidden on fresh install)",
+      "upstreamRef": "extensions/pi-slate/index.ts:167"
+    },
+    {
+      "id": "pref:messageLength",
+      "category": "config",
+      "name": "messageLength",
+      "description": "pi-slate.json: messageLength (default 100; 1..2000 or 'all')",
+      "upstreamRef": "extensions/pi-slate/index.ts:156"
+    },
+    {
+      "id": "pref:modelDisplay",
+      "category": "config",
+      "name": "modelDisplay",
+      "description": "pi-slate.json: modelDisplay ({stripPrefixes, providerAliases, providerSuffix})",
+      "upstreamRef": "extensions/pi-slate/index.ts:126"
+    },
+    {
+      "id": "pref:showPid",
+      "category": "config",
+      "name": "showPid",
+      "description": "pi-slate.json: showPid (default false)",
+      "upstreamRef": "extensions/pi-slate/index.ts:170"
+    },
+    {
+      "id": "pref:effortBorderColor",
+      "category": "config",
+      "name": "effortBorderColor",
+      "description": "pi-slate.json: effortBorderColor (default false)",
+      "upstreamRef": "extensions/pi-slate/index.ts:171"
+    },
+    {
+      "id": "pref:logo",
+      "category": "config",
+      "name": "logo",
+      "description": "pi-slate.json: logo (default 'minimal'; values 'minimal'|'original')",
+      "upstreamRef": "extensions/pi-slate/index.ts:172"
+    },
+    {
+      "id": "pref:progress",
+      "category": "config",
+      "name": "progress",
+      "description": "pi-slate.json: progress (default 'waves'; 'waves'|'dna-helix'|'snake'|'cylon-scanner')",
+      "upstreamRef": "extensions/pi-slate/index.ts:174"
+    },
+    {
+      "id": "pref:toolStyle",
+      "category": "config",
+      "name": "toolStyle",
+      "description": "pi-slate.json: toolStyle (default 'claudecode'; optional 'default')",
+      "upstreamRef": "extensions/pi-slate/index.ts:173"
+    },
+    {
+      "id": "pref:shortcuts",
+      "category": "config",
+      "name": "shortcuts",
+      "description": "pi-slate.json: shortcuts (map of 10 action IDs -> key string | false)",
+      "upstreamRef": "extensions/pi-slate/index.ts:158"
+    },
+    {
+      "id": "pref:sidebarSections",
+      "category": "config",
+      "name": "sidebarSections",
+      "description": "pi-slate.json: sidebarSections ({mcp, skills, prompts} booleans, all default false)",
+      "upstreamRef": "extensions/pi-slate/sidebar-data.ts:30"
+    },
+    {
+      "id": "env:SLATE_DIFF_SPLIT_MIN_WIDTH",
+      "category": "config",
+      "name": "SLATE_DIFF_SPLIT_MIN_WIDTH",
+      "description": "Env var SLATE_DIFF_SPLIT_MIN_WIDTH (default 100, range 60..500)",
+      "upstreamRef": "extensions/pi-slate/diff-config.ts:51"
+    },
+    {
+      "id": "env:TERM_PROGRAM",
+      "category": "config",
+      "name": "TERM_PROGRAM",
+      "description": "Env var TERM_PROGRAM=='Apple_Terminal' disables half-block Pi logo",
+      "upstreamRef": "extensions/pi-slate/header.ts:29"
+    },
+    {
+      "id": "env:WSL_DISTRO_NAME_INTEROP",
+      "category": "config",
+      "name": "WSL_DISTRO_NAME_INTEROP",
+      "description": "Env vars WSL_DISTRO_NAME / WSL_INTEROP for Windows/WSL reserved key table",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:230"
+    },
+    {
+      "id": "shortcut:sidebar",
+      "category": "keybind",
+      "name": "sidebar",
+      "description": "Shortcut action 'sidebar' (Layout: Toggle sidebar)",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:25"
+    },
+    {
+      "id": "shortcut:prompts",
+      "category": "keybind",
+      "name": "prompts",
+      "description": "Shortcut action 'prompts' (Pickers: Prompt picker)",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:26"
+    },
+    {
+      "id": "shortcut:theme",
+      "category": "keybind",
+      "name": "theme",
+      "description": "Shortcut action 'theme' (Pickers: Theme picker)",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:27"
+    },
+    {
+      "id": "shortcut:pid",
+      "category": "keybind",
+      "name": "pid",
+      "description": "Shortcut action 'pid' (Display: Process ID)",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:28"
+    },
+    {
+      "id": "shortcut:effort-border",
+      "category": "keybind",
+      "name": "effort-border",
+      "description": "Shortcut action 'effort-border' (Display: Effort border)",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:29"
+    },
+    {
+      "id": "shortcut:density",
+      "category": "keybind",
+      "name": "density",
+      "description": "Shortcut action 'density' (Display: Spacing)",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:30"
+    },
+    {
+      "id": "shortcut:footer",
+      "category": "keybind",
+      "name": "footer",
+      "description": "Shortcut action 'footer' (Display: Composer details)",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:31"
+    },
+    {
+      "id": "shortcut:clear-prompt",
+      "category": "keybind",
+      "name": "clear-prompt",
+      "description": "Shortcut action 'clear-prompt' (Composer: Clear prompt)",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:32"
+    },
+    {
+      "id": "shortcut:copy-prompt",
+      "category": "keybind",
+      "name": "copy-prompt",
+      "description": "Shortcut action 'copy-prompt' (Composer: Copy prompt)",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:33"
+    },
+    {
+      "id": "shortcut:select-all",
+      "category": "keybind",
+      "name": "select-all",
+      "description": "Shortcut action 'select-all' (Composer: Select all)",
+      "upstreamRef": "extensions/pi-slate/shortcuts.ts:34"
+    },
+    {
+      "id": "theme-tokens:56-color-and-3-export",
+      "category": "theme",
+      "name": "56-color-and-3-export",
+      "description": "Theme schema: 56 color tokens (incl. 7 thinking* effort stops) + 3 export tokens (pageBg, cardBg, infoBg)",
+      "upstreamRef": "extensions/pi-slate/themes.ts:44"
+    },
+    {
+      "id": "tool-card:claude:read",
+      "category": "tool",
+      "name": "claude:read",
+      "description": "Claude-style tool card: Read (path, offset, limit) -> N lines / image(s)",
+      "upstreamRef": "extensions/pi-slate/tool-style.ts:8"
+    },
+    {
+      "id": "tool-card:claude:bash",
+      "category": "tool",
+      "name": "claude:bash",
+      "description": "Claude-style tool card: Bash (command) -> N lines · timeout=Ns · Nms",
+      "upstreamRef": "extensions/pi-slate/tool-style.ts:8"
+    },
+    {
+      "id": "tool-card:claude:grep",
+      "category": "tool",
+      "name": "claude:grep",
+      "description": "Claude-style tool card: Grep (pattern, path) -> N lines / No matches · limited · truncated",
+      "upstreamRef": "extensions/pi-slate/tool-style.ts:8"
+    },
+    {
+      "id": "tool-card:claude:find",
+      "category": "tool",
+      "name": "claude:find",
+      "description": "Claude-style tool card: Find (pattern, path) -> N files / No files · limited",
+      "upstreamRef": "extensions/pi-slate/tool-style.ts:8"
+    },
+    {
+      "id": "tool-card:claude:ls",
+      "category": "tool",
+      "name": "claude:ls",
+      "description": "Claude-style tool card: Ls (path) -> N entries / 0 entries · limited",
+      "upstreamRef": "extensions/pi-slate/tool-style.ts:8"
+    },
+    {
+      "id": "tool-card:claude:write",
+      "category": "tool",
+      "name": "claude:write",
+      "description": "Claude-style tool card: Write (path) -> DiffView preview or +A -R / Done",
+      "upstreamRef": "extensions/pi-slate/tool-style.ts:8"
+    },
+    {
+      "id": "tool-card:claude:edit",
+      "category": "tool",
+      "name": "claude:edit",
+      "description": "Claude-style tool card: Edit (path) -> DiffView preview or +A -R / Done",
+      "upstreamRef": "extensions/pi-slate/tool-style.ts:8"
+    },
+    {
+      "id": "tool-card:claude:codemode",
+      "category": "tool",
+      "name": "claude:codemode",
+      "description": "Claude-style tool card: Codemode (title|description|'script') -> N lines",
+      "upstreamRef": "extensions/pi-slate/tool-style.ts:8"
+    },
+    {
+      "id": "tool-card:claude:recall",
+      "category": "tool",
+      "name": "claude:recall",
+      "description": "Claude-style tool card: Recall (query|topic|input) -> N lines",
+      "upstreamRef": "extensions/pi-slate/tool-style.ts:8"
+    },
+    {
+      "id": "tool-reg:edit",
+      "category": "tool",
+      "name": "edit",
+      "description": "Registered 'edit' tool with split/unified DiffView + Shiki syntax highlighting",
+      "upstreamRef": "extensions/pi-slate/diff.ts:62"
+    },
+    {
+      "id": "tool-reg:write",
+      "category": "tool",
+      "name": "write",
+      "description": "Registered 'write' tool with pre-write file snapshot + unified DiffView",
+      "upstreamRef": "extensions/pi-slate/diff.ts:82"
+    },
+    {
+      "id": "tool-reg:read",
+      "category": "tool",
+      "name": "read",
+      "description": "Registered 'read' tool with consecutive ReadGrouper ('read N files')",
+      "upstreamRef": "extensions/pi-slate/read.ts:34"
+    },
+    {
+      "id": "ui:tool-groups",
+      "category": "tool",
+      "name": "tool-groups",
+      "description": "Consecutive tool card grouping with click/toggle expand",
+      "upstreamRef": "extensions/pi-slate/tool-groups.ts:43"
+    },
+    {
+      "id": "anim:waves",
+      "category": "ui",
+      "name": "waves",
+      "description": "Working animation: waves",
+      "upstreamRef": "extensions/pi-slate/working-wave.ts:22"
+    },
+    {
+      "id": "anim:dna-helix",
+      "category": "ui",
+      "name": "dna-helix",
+      "description": "Working animation: dna-helix",
+      "upstreamRef": "extensions/pi-slate/working-helix.ts:25"
+    },
+    {
+      "id": "anim:snake",
+      "category": "ui",
+      "name": "snake",
+      "description": "Working animation: snake",
+      "upstreamRef": "extensions/pi-slate/working-snake.ts:23"
+    },
+    {
+      "id": "anim:cylon-scanner",
+      "category": "ui",
+      "name": "cylon-scanner",
+      "description": "Working animation: cylon-scanner",
+      "upstreamRef": "extensions/pi-slate/working-cylon.ts:17"
+    },
+    {
+      "id": "anim:working-words",
+      "category": "ui",
+      "name": "working-words",
+      "description": "Working words fallback list (8 words: Crafting..Transmuting) + live thinking elapsed/rate",
+      "upstreamRef": "extensions/pi-slate/working-words.ts:1"
+    },
+    {
+      "id": "ui:header",
+      "category": "ui",
+      "name": "header",
+      "description": "SlateHeader: 4x2 half-block Pi mark (minimal/original) + version, model·thinking, ~/dir",
+      "upstreamRef": "extensions/pi-slate/header.ts:105"
+    },
+    {
+      "id": "ui:callouts",
+      "category": "ui",
+      "name": "callouts",
+      "description": "GitHub alert blockquotes ([!NOTE|TIP|IMPORTANT|WARNING|CAUTION]) with colored rail + wrapping",
+      "upstreamRef": "extensions/pi-slate/callouts.ts:141"
+    },
+    {
+      "id": "ui:footer-suppress",
+      "category": "ui",
+      "name": "footer-suppress",
+      "description": "SlateFooter: suppresses host footer when 'footer' surface is owned",
+      "upstreamRef": "extensions/pi-slate/index.ts:190"
+    },
+    {
+      "id": "ui:composer-frame",
+      "category": "ui",
+      "name": "composer-frame",
+      "description": "Bordered composer frame (┌──┐ / │ › │ / └──┘) with top status/ctx/PID and bottom project/branch/model/thinking",
+      "upstreamRef": "extensions/pi-slate/composer.ts:401"
+    },
+    {
+      "id": "ui:composer-selection",
+      "category": "ui",
+      "name": "composer-selection",
+      "description": "Composer whole-prompt selection (select-all highlight, replace-on-type, delete, copy-with-feedback, paste-token preview)",
+      "upstreamRef": "extensions/pi-slate/composer-selection.ts:184"
+    },
+    {
+      "id": "ui:composer-image-placeholders",
+      "category": "ui",
+      "name": "composer-image-placeholders",
+      "description": "Image placeholders ([image-N] clipboard path rewrite, caret token highlight, atomic delete, cursor snap, sidebar ImagePeek)",
+      "upstreamRef": "extensions/pi-slate/image-placeholders.ts:230"
+    },
+    {
+      "id": "ui:sidebar-split",
+      "category": "ui",
+      "name": "sidebar-split",
+      "description": "Split-pane right sidebar rail (hidden when focused or <100x30)",
+      "upstreamRef": "extensions/pi-slate/sidebar.ts:49"
+    },
+    {
+      "id": "ui:sidebar-mouse-resize",
+      "category": "ui",
+      "name": "sidebar-mouse-resize",
+      "description": "Sidebar mouse drag-to-resize handle with live 1-col ResizeGuide overlay and width persistence",
+      "upstreamRef": "extensions/pi-slate/sidebar.ts:494"
+    },
+    {
+      "id": "ui:sidebar-inspector",
+      "category": "ui",
+      "name": "sidebar-inspector",
+      "description": "Sidebar detail inspector overlay (scrollable, wrap, Esc/q/click-outside close)",
+      "upstreamRef": "extensions/pi-slate/sidebar-inspector.ts:7"
+    },
+    {
+      "id": "ui:theme-picker",
+      "category": "ui",
+      "name": "theme-picker",
+      "description": "Two-pane 88-col ThemeSelector modal (Themes list with sections + Palettes swatch list + live preview + tiny-terminal fallback)",
+      "upstreamRef": "extensions/pi-slate/theme-selector.ts:50"
+    },
+    {
+      "id": "ui:shortcuts-panel",
+      "category": "ui",
+      "name": "shortcuts-panel",
+      "description": "Two-pane 88-col ShortcutsPanel modal (10 actions in 4 sections + detail pane + live key recording + 2-step remove confirmation + status badges)",
+      "upstreamRef": "extensions/pi-slate/shortcuts-panel.ts:34"
+    },
+    {
+      "id": "ui:prompt-picker",
+      "category": "ui",
+      "name": "prompt-picker",
+      "description": "Searchable PromptPicker overlay (Input + SelectList + empty state 'No matching prompts')",
+      "upstreamRef": "extensions/pi-slate/prompts.ts:114"
+    },
+    {
+      "id": "ui:transcript-windowing",
+      "category": "ui",
+      "name": "transcript-windowing",
+      "description": "Display-only transcript message windowing (ChatSurface) with hidden-count banner",
+      "upstreamRef": "extensions/pi-slate/chat-surface.ts:78"
+    },
+    {
+      "id": "ui:turn-completion",
+      "category": "ui",
+      "name": "turn-completion",
+      "description": "Turn completion receipt ('Worked for Ns • HH:MM') appended after each turn",
+      "upstreamRef": "extensions/pi-slate/turn-completion.ts:6"
+    },
+    {
+      "id": "ui:thinking-label-duration",
+      "category": "ui",
+      "name": "thinking-label-duration",
+      "description": "Collapsed thinking row decoration ('Thinking…' while streaming, 'Thought for Ns' on completion)",
+      "upstreamRef": "extensions/pi-slate/thinking-label.ts:69"
+    },
+    {
+      "id": "ui:empty-error-config",
+      "category": "ui",
+      "name": "empty-error-config",
+      "description": "Malformed/unreadable pi-slate.json non-fatal warning + file preservation",
+      "upstreamRef": "extensions/pi-slate/surfaces.ts:49"
+    },
+    {
+      "id": "event:session_start",
+      "category": "api",
+      "name": "session_start",
+      "description": "Event handler: pi.on('session_start')",
+      "upstreamRef": "extensions/pi-slate/index.ts:721 (+ read.ts:79)"
+    },
+    {
+      "id": "event:agent_start",
+      "category": "api",
+      "name": "agent_start",
+      "description": "Event handler: pi.on('agent_start')",
+      "upstreamRef": "extensions/pi-slate/index.ts:725"
+    },
+    {
+      "id": "event:model_select",
+      "category": "api",
+      "name": "model_select",
+      "description": "Event handler: pi.on('model_select')",
+      "upstreamRef": "extensions/pi-slate/index.ts:757"
+    },
+    {
+      "id": "event:thinking_level_select",
+      "category": "api",
+      "name": "thinking_level_select",
+      "description": "Event handler: pi.on('thinking_level_select')",
+      "upstreamRef": "extensions/pi-slate/index.ts:761"
+    },
+    {
+      "id": "event:message_start",
+      "category": "api",
+      "name": "message_start",
+      "description": "Event handler: pi.on('message_start')",
+      "upstreamRef": "extensions/pi-slate/index.ts:766 (+ read.ts:85)"
+    },
+    {
+      "id": "event:message_update",
+      "category": "api",
+      "name": "message_update",
+      "description": "Event handler: pi.on('message_update')",
+      "upstreamRef": "extensions/pi-slate/index.ts:776 (+ read.ts:89)"
+    },
+    {
+      "id": "event:message_end",
+      "category": "api",
+      "name": "message_end",
+      "description": "Event handler: pi.on('message_end')",
+      "upstreamRef": "extensions/pi-slate/index.ts:787 (+ read.ts:94)"
+    },
+    {
+      "id": "event:session_info_changed",
+      "category": "api",
+      "name": "session_info_changed",
+      "description": "Event handler: pi.on('session_info_changed')",
+      "upstreamRef": "extensions/pi-slate/index.ts:798"
+    },
+    {
+      "id": "event:before_agent_start",
+      "category": "api",
+      "name": "before_agent_start",
+      "description": "Event handler: pi.on('before_agent_start')",
+      "upstreamRef": "extensions/pi-slate/index.ts:800"
+    },
+    {
+      "id": "event:tool_execution_start",
+      "category": "api",
+      "name": "tool_execution_start",
+      "description": "Event handler: pi.on('tool_execution_start')",
+      "upstreamRef": "extensions/pi-slate/index.ts:806"
+    },
+    {
+      "id": "event:tool_execution_end",
+      "category": "api",
+      "name": "tool_execution_end",
+      "description": "Event handler: pi.on('tool_execution_end')",
+      "upstreamRef": "extensions/pi-slate/index.ts:812"
+    },
+    {
+      "id": "event:turn_end",
+      "category": "api",
+      "name": "turn_end",
+      "description": "Event handler: pi.on('turn_end')",
+      "upstreamRef": "extensions/pi-slate/index.ts:819"
+    },
+    {
+      "id": "event:agent_settled",
+      "category": "api",
+      "name": "agent_settled",
+      "description": "Event handler: pi.on('agent_settled')",
+      "upstreamRef": "extensions/pi-slate/index.ts:823"
+    },
+    {
+      "id": "event:session_compact",
+      "category": "api",
+      "name": "session_compact",
+      "description": "Event handler: pi.on('session_compact')",
+      "upstreamRef": "extensions/pi-slate/index.ts:828"
+    },
+    {
+      "id": "event:session_tree",
+      "category": "api",
+      "name": "session_tree",
+      "description": "Event handler: pi.on('session_tree')",
+      "upstreamRef": "extensions/pi-slate/index.ts:833 (+ read.ts:80)"
+    },
+    {
+      "id": "event:session_shutdown",
+      "category": "api",
+      "name": "session_shutdown",
+      "description": "Event handler: pi.on('session_shutdown')",
+      "upstreamRef": "extensions/pi-slate/index.ts:844 (+ diff.ts:126, prompts.ts:179, read.ts:81)"
+    },
+    {
+      "id": "event:resources_discover",
+      "category": "api",
+      "name": "resources_discover",
+      "description": "Event handler: pi.on('resources_discover')",
+      "upstreamRef": "extensions/pi-slate/index.ts:454"
+    },
+    {
+      "id": "event:input",
+      "category": "api",
+      "name": "input",
+      "description": "Event handler: pi.on('input')",
+      "upstreamRef": "extensions/pi-slate/image-placeholders.ts:239"
+    },
+    {
+      "id": "event:tool_call",
+      "category": "api",
+      "name": "tool_call",
+      "description": "Event handler: pi.on('tool_call')",
+      "upstreamRef": "extensions/pi-slate/read.ts:100"
+    },
+    {
+      "id": "api:pi.registerShortcut",
+      "category": "api",
+      "name": "pi.registerShortcut",
+      "description": "Pi API reliance: pi.registerShortcut",
+      "upstreamRef": "extensions/pi-slate/index.ts:1059"
+    },
+    {
+      "id": "api:pi.getAllTools",
+      "category": "api",
+      "name": "pi.getAllTools",
+      "description": "Pi API reliance: pi.getAllTools",
+      "upstreamRef": "extensions/pi-slate/index.ts:513"
+    },
+    {
+      "id": "api:ctx.ui.setHeader_and_setFooter",
+      "category": "api",
+      "name": "ctx.ui.setHeader_and_setFooter",
+      "description": "Pi API reliance: ctx.ui.setHeader_and_setFooter",
+      "upstreamRef": "extensions/pi-slate/index.ts:619"
+    },
+    {
+      "id": "api:ctx.ui.setEditorComponent",
+      "category": "api",
+      "name": "ctx.ui.setEditorComponent",
+      "description": "Pi API reliance: ctx.ui.setEditorComponent",
+      "upstreamRef": "extensions/pi-slate/index.ts:699"
+    },
+    {
+      "id": "api:ctx.reload_and_waitForIdle",
+      "category": "api",
+      "name": "ctx.reload_and_waitForIdle",
+      "description": "Pi API reliance: ctx.reload_and_waitForIdle",
+      "upstreamRef": "extensions/pi-slate/index.ts:1086"
+    },
+    {
+      "id": "api:ctx.isProjectTrusted",
+      "category": "api",
+      "name": "ctx.isProjectTrusted",
+      "description": "Pi API reliance: ctx.isProjectTrusted",
+      "upstreamRef": "extensions/pi-slate/index.ts:435"
+    },
+    {
+      "id": "theme:black-metal",
+      "category": "theme",
+      "name": "black-metal",
+      "description": "Theme 'black-metal'",
+      "upstreamRef": "themes/black-metal.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-blue",
+      "category": "theme",
+      "name": "catppuccin-frappe-blue",
+      "description": "Theme 'catppuccin-frappe-blue'",
+      "upstreamRef": "themes/catppuccin-frappe-blue.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-default",
+      "category": "theme",
+      "name": "catppuccin-frappe-default",
+      "description": "Theme 'catppuccin-frappe-default'",
+      "upstreamRef": "themes/catppuccin-frappe-default.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-flamingo",
+      "category": "theme",
+      "name": "catppuccin-frappe-flamingo",
+      "description": "Theme 'catppuccin-frappe-flamingo'",
+      "upstreamRef": "themes/catppuccin-frappe-flamingo.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-green",
+      "category": "theme",
+      "name": "catppuccin-frappe-green",
+      "description": "Theme 'catppuccin-frappe-green'",
+      "upstreamRef": "themes/catppuccin-frappe-green.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-lavender",
+      "category": "theme",
+      "name": "catppuccin-frappe-lavender",
+      "description": "Theme 'catppuccin-frappe-lavender'",
+      "upstreamRef": "themes/catppuccin-frappe-lavender.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-maroon",
+      "category": "theme",
+      "name": "catppuccin-frappe-maroon",
+      "description": "Theme 'catppuccin-frappe-maroon'",
+      "upstreamRef": "themes/catppuccin-frappe-maroon.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-mauve",
+      "category": "theme",
+      "name": "catppuccin-frappe-mauve",
+      "description": "Theme 'catppuccin-frappe-mauve'",
+      "upstreamRef": "themes/catppuccin-frappe-mauve.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-peach",
+      "category": "theme",
+      "name": "catppuccin-frappe-peach",
+      "description": "Theme 'catppuccin-frappe-peach'",
+      "upstreamRef": "themes/catppuccin-frappe-peach.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-pink",
+      "category": "theme",
+      "name": "catppuccin-frappe-pink",
+      "description": "Theme 'catppuccin-frappe-pink'",
+      "upstreamRef": "themes/catppuccin-frappe-pink.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-red",
+      "category": "theme",
+      "name": "catppuccin-frappe-red",
+      "description": "Theme 'catppuccin-frappe-red'",
+      "upstreamRef": "themes/catppuccin-frappe-red.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-rosewater",
+      "category": "theme",
+      "name": "catppuccin-frappe-rosewater",
+      "description": "Theme 'catppuccin-frappe-rosewater'",
+      "upstreamRef": "themes/catppuccin-frappe-rosewater.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-sapphire",
+      "category": "theme",
+      "name": "catppuccin-frappe-sapphire",
+      "description": "Theme 'catppuccin-frappe-sapphire'",
+      "upstreamRef": "themes/catppuccin-frappe-sapphire.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-sky",
+      "category": "theme",
+      "name": "catppuccin-frappe-sky",
+      "description": "Theme 'catppuccin-frappe-sky'",
+      "upstreamRef": "themes/catppuccin-frappe-sky.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-teal",
+      "category": "theme",
+      "name": "catppuccin-frappe-teal",
+      "description": "Theme 'catppuccin-frappe-teal'",
+      "upstreamRef": "themes/catppuccin-frappe-teal.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe-yellow",
+      "category": "theme",
+      "name": "catppuccin-frappe-yellow",
+      "description": "Theme 'catppuccin-frappe-yellow'",
+      "upstreamRef": "themes/catppuccin-frappe-yellow.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-blue",
+      "category": "theme",
+      "name": "catppuccin-latte-blue",
+      "description": "Theme 'catppuccin-latte-blue'",
+      "upstreamRef": "themes/catppuccin-latte-blue.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-default",
+      "category": "theme",
+      "name": "catppuccin-latte-default",
+      "description": "Theme 'catppuccin-latte-default'",
+      "upstreamRef": "themes/catppuccin-latte-default.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-flamingo",
+      "category": "theme",
+      "name": "catppuccin-latte-flamingo",
+      "description": "Theme 'catppuccin-latte-flamingo'",
+      "upstreamRef": "themes/catppuccin-latte-flamingo.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-green",
+      "category": "theme",
+      "name": "catppuccin-latte-green",
+      "description": "Theme 'catppuccin-latte-green'",
+      "upstreamRef": "themes/catppuccin-latte-green.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-lavender",
+      "category": "theme",
+      "name": "catppuccin-latte-lavender",
+      "description": "Theme 'catppuccin-latte-lavender'",
+      "upstreamRef": "themes/catppuccin-latte-lavender.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-maroon",
+      "category": "theme",
+      "name": "catppuccin-latte-maroon",
+      "description": "Theme 'catppuccin-latte-maroon'",
+      "upstreamRef": "themes/catppuccin-latte-maroon.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-mauve",
+      "category": "theme",
+      "name": "catppuccin-latte-mauve",
+      "description": "Theme 'catppuccin-latte-mauve'",
+      "upstreamRef": "themes/catppuccin-latte-mauve.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-peach",
+      "category": "theme",
+      "name": "catppuccin-latte-peach",
+      "description": "Theme 'catppuccin-latte-peach'",
+      "upstreamRef": "themes/catppuccin-latte-peach.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-pink",
+      "category": "theme",
+      "name": "catppuccin-latte-pink",
+      "description": "Theme 'catppuccin-latte-pink'",
+      "upstreamRef": "themes/catppuccin-latte-pink.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-red",
+      "category": "theme",
+      "name": "catppuccin-latte-red",
+      "description": "Theme 'catppuccin-latte-red'",
+      "upstreamRef": "themes/catppuccin-latte-red.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-rosewater",
+      "category": "theme",
+      "name": "catppuccin-latte-rosewater",
+      "description": "Theme 'catppuccin-latte-rosewater'",
+      "upstreamRef": "themes/catppuccin-latte-rosewater.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-sapphire",
+      "category": "theme",
+      "name": "catppuccin-latte-sapphire",
+      "description": "Theme 'catppuccin-latte-sapphire'",
+      "upstreamRef": "themes/catppuccin-latte-sapphire.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-sky",
+      "category": "theme",
+      "name": "catppuccin-latte-sky",
+      "description": "Theme 'catppuccin-latte-sky'",
+      "upstreamRef": "themes/catppuccin-latte-sky.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-teal",
+      "category": "theme",
+      "name": "catppuccin-latte-teal",
+      "description": "Theme 'catppuccin-latte-teal'",
+      "upstreamRef": "themes/catppuccin-latte-teal.json:1"
+    },
+    {
+      "id": "theme:catppuccin-latte-yellow",
+      "category": "theme",
+      "name": "catppuccin-latte-yellow",
+      "description": "Theme 'catppuccin-latte-yellow'",
+      "upstreamRef": "themes/catppuccin-latte-yellow.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-blue",
+      "category": "theme",
+      "name": "catppuccin-macchiato-blue",
+      "description": "Theme 'catppuccin-macchiato-blue'",
+      "upstreamRef": "themes/catppuccin-macchiato-blue.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-default",
+      "category": "theme",
+      "name": "catppuccin-macchiato-default",
+      "description": "Theme 'catppuccin-macchiato-default'",
+      "upstreamRef": "themes/catppuccin-macchiato-default.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-flamingo",
+      "category": "theme",
+      "name": "catppuccin-macchiato-flamingo",
+      "description": "Theme 'catppuccin-macchiato-flamingo'",
+      "upstreamRef": "themes/catppuccin-macchiato-flamingo.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-green",
+      "category": "theme",
+      "name": "catppuccin-macchiato-green",
+      "description": "Theme 'catppuccin-macchiato-green'",
+      "upstreamRef": "themes/catppuccin-macchiato-green.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-lavender",
+      "category": "theme",
+      "name": "catppuccin-macchiato-lavender",
+      "description": "Theme 'catppuccin-macchiato-lavender'",
+      "upstreamRef": "themes/catppuccin-macchiato-lavender.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-maroon",
+      "category": "theme",
+      "name": "catppuccin-macchiato-maroon",
+      "description": "Theme 'catppuccin-macchiato-maroon'",
+      "upstreamRef": "themes/catppuccin-macchiato-maroon.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-mauve",
+      "category": "theme",
+      "name": "catppuccin-macchiato-mauve",
+      "description": "Theme 'catppuccin-macchiato-mauve'",
+      "upstreamRef": "themes/catppuccin-macchiato-mauve.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-peach",
+      "category": "theme",
+      "name": "catppuccin-macchiato-peach",
+      "description": "Theme 'catppuccin-macchiato-peach'",
+      "upstreamRef": "themes/catppuccin-macchiato-peach.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-pink",
+      "category": "theme",
+      "name": "catppuccin-macchiato-pink",
+      "description": "Theme 'catppuccin-macchiato-pink'",
+      "upstreamRef": "themes/catppuccin-macchiato-pink.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-red",
+      "category": "theme",
+      "name": "catppuccin-macchiato-red",
+      "description": "Theme 'catppuccin-macchiato-red'",
+      "upstreamRef": "themes/catppuccin-macchiato-red.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-rosewater",
+      "category": "theme",
+      "name": "catppuccin-macchiato-rosewater",
+      "description": "Theme 'catppuccin-macchiato-rosewater'",
+      "upstreamRef": "themes/catppuccin-macchiato-rosewater.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-sapphire",
+      "category": "theme",
+      "name": "catppuccin-macchiato-sapphire",
+      "description": "Theme 'catppuccin-macchiato-sapphire'",
+      "upstreamRef": "themes/catppuccin-macchiato-sapphire.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-sky",
+      "category": "theme",
+      "name": "catppuccin-macchiato-sky",
+      "description": "Theme 'catppuccin-macchiato-sky'",
+      "upstreamRef": "themes/catppuccin-macchiato-sky.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-teal",
+      "category": "theme",
+      "name": "catppuccin-macchiato-teal",
+      "description": "Theme 'catppuccin-macchiato-teal'",
+      "upstreamRef": "themes/catppuccin-macchiato-teal.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato-yellow",
+      "category": "theme",
+      "name": "catppuccin-macchiato-yellow",
+      "description": "Theme 'catppuccin-macchiato-yellow'",
+      "upstreamRef": "themes/catppuccin-macchiato-yellow.json:1"
+    },
+    {
+      "id": "theme:catppuccin-mocha-blue",
+      "category": "theme",
+      "name": "catppuccin-mocha-blue",
+      "description": "Theme 'catppuccin-mocha-blue'",
+      "upstreamRef": "themes/catppuccin-mocha-blue.json:1"
+    },
+    {
+      "id": "theme:catppuccin-mocha-default",
+      "category": "theme",
+      "name": "catppuccin-mocha-default",
+      "description": "Theme 'catppuccin-mocha-default'",
+      "upstreamRef": "themes/catppuccin-mocha-default.json:1"
+    },
+    {
+      "id": "theme:catppuccin-mocha-flamingo",
+      "category": "theme",
+      "name": "catppuccin-mocha-flamingo",
+      "description": "Theme 'catppuccin-mocha-flamingo'",
+      "upstreamRef": "themes/catppuccin-mocha-flamingo.json:1"
+    },
+    {
+      "id": "theme:catppuccin-mocha-green",
+      "category": "theme",
+      "name": "catppuccin-mocha-green",
+      "description": "Theme 'catppuccin-mocha-green'",
+      "upstreamRef": "themes/catppuccin-mocha-green.json:1"
+    },
+    {
+      "id": "theme:catppuccin-mocha-lavender",
+      "category": "theme",
+      "name": "catppuccin-mocha-lavender",
+      "description": "Theme 'catppuccin-mocha-lavender'",
+      "upstreamRef": "themes/catppuccin-mocha-lavender.json:1"
+    },
+    {
+      "id": "command:skills",
+      "category": "command",
+      "name": "/skills",
+      "description": "Pick a skill and insert its /command into the composer (with skills shortcut wiring)",
+      "upstreamRef": "pi-slate/extensions/pi-slate/template-picker.ts"
+    },
+    {
+      "id": "pref:sidebarStyle",
+      "category": "config",
+      "name": "pi-slate.json: sidebarStyle (config & /slate style only; UI rendering GAP #206)",
+      "description": "Sidebar style preference (default | compact) parsed via ParseConfig and /slate style; frontend sidebar rendering remains GAP under ui:rounded-chrome-and-sidebar-styles (#206)",
+      "upstreamRef": "pi-slate/extensions/pi-slate/surfaces.ts"
+    },
+    {
+      "id": "pref:sidebarTokenDetails",
+      "category": "config",
+      "name": "pi-slate.json: sidebarTokenDetails (config & /slate token-details only; UI rendering GAP #206)",
+      "description": "Wide-sidebar token breakdown preference parsed via ParseConfig and /slate token-details; frontend wide-sidebar rendering remains GAP under ui:rounded-chrome-and-sidebar-styles (#206)",
+      "upstreamRef": "pi-slate/extensions/pi-slate/surfaces.ts"
+    },
+    {
+      "id": "pref:sessionLabel",
+      "category": "config",
+      "name": "pi-slate.json: sessionLabel (config & /slate session-label only; UI rendering GAP #206)",
+      "description": "Sidebar session label preference (id | name | off) parsed via ParseConfig and /slate session-label; frontend sidebar label rendering remains GAP under ui:rounded-chrome-and-sidebar-styles (#206)",
+      "upstreamRef": "pi-slate/extensions/pi-slate/surfaces.ts"
+    },
+    {
+      "id": "ux:settings-panel",
+      "category": "ui",
+      "name": "Unified SettingsPanel modal & /prompts TemplatePicker redesign",
+      "description": "SettingsPanel replacing /logo and 13 /slate subcommands and 96-col TemplatePicker overlay",
+      "upstreamRef": "pi-slate/extensions/pi-slate/settings-panel.ts"
+    },
+    {
+      "id": "ui:rounded-chrome-and-sidebar-styles",
+      "category": "ui",
+      "name": "Rounded borders, compact sidebar style, token details & session label rendering",
+      "description": "Frontend rounded box-drawing borders, sidebarStyle/sidebarTokenDetails/sessionLabel rendering, and bigDigits removal",
+      "upstreamRef": "pi-slate/extensions/pi-slate/sidebar.ts"
     }
   ]
 }

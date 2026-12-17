@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
-	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
+	sdk "github.com/Pi-in-Go/PiG/extensions/sdk"
+	"github.com/Pi-in-Go/PiG/extensions/sdk/tui"
 )
 
 func TestParseConfigFreshAndLegacyAndMalformed(t *testing.T) {
@@ -212,7 +212,7 @@ func TestRenderSlateHeaderAndCallouts(t *testing.T) {
 		t.Fatalf("expected inset header title at visible col 6, got col %d in %q", tui.VisibleWidth(prefix), plain0)
 	}
 	joined := tui.StripTerminalSequences(strings.Join(rows, "\n"))
-	if !strings.Contains(joined, "Pi Agent v0.4.3") || !strings.Contains(joined, "~/my-project") || !strings.Contains(joined, "claude-sonnet-4 · high") {
+	if !strings.Contains(joined, "Pi Agent v"+SlateVersion) || !strings.Contains(joined, "~/my-project") || !strings.Contains(joined, "claude-sonnet-4 · high") {
 		t.Fatalf("unexpected header content:\n%s", joined)
 	}
 
@@ -766,8 +766,68 @@ func TestTokenRateThinkingFoldAndImagePlaceholders(t *testing.T) {
 
 func TestSlateComposerImplementsEditorNativeAutocomplete(t *testing.T) {
 	c := NewSlateComposer(nil, nil, nil)
-	var ac sdk.EditorNativeAutocomplete = c
+	var ac interface{ NativeAutocomplete() bool } = c
 	if !ac.NativeAutocomplete() {
 		t.Fatal("SlateComposer.NativeAutocomplete() must return true")
+	}
+}
+
+func TestSlateV045ConfigParsingAndSkillCommand(t *testing.T) {
+	raw := `{"version":1,"surfaces":["editor","sidebar"],"sidebarStyle":"compact","sidebarTokenDetails":true,"sessionLabel":"name"}`
+	parsed := ParseConfig(&raw)
+	if parsed.Error != "" {
+		t.Fatalf("ParseConfig error: %s", parsed.Error)
+	}
+	if parsed.Config.SidebarStyle != "compact" || !parsed.Config.SidebarTokenDetails || parsed.Config.SessionLabel != "name" {
+		t.Fatalf("unexpected v0.4.5 fields: %+v", parsed.Config)
+	}
+
+	// Verify SaveConfigPatch preserves & updates v0.4.5 fields.
+	cfgPath := filepath.Join(t.TempDir(), "pi-slate.json")
+	saved, warn, err := SaveConfigPatch(cfgPath, map[string]any{
+		"sidebarStyle":        "compact",
+		"sidebarTokenDetails": true,
+		"sessionLabel":        "off",
+	})
+	if err != nil || warn != "" {
+		t.Fatalf("SaveConfigPatch failed: err=%v warn=%q", err, warn)
+	}
+	if saved.SidebarStyle != "compact" || !saved.SidebarTokenDetails || saved.SessionLabel != "off" {
+		t.Fatalf("unexpected saved config: %+v", saved)
+	}
+
+	// Verify ParseSlateArgs handles additive v0.4.5 subcommands.
+	for _, tc := range []struct {
+		in   string
+		ok   bool
+		kind string
+	}{
+		{"style compact", true, "style"},
+		{"style bogus", false, ""},
+		{"token-details on", true, "token-details"},
+		{"token-details bogus", false, ""},
+		{"session-label name", true, "session-label"},
+		{"session-label bogus", false, ""},
+	} {
+		got := ParseSlateArgs(tc.in)
+		if got.OK != tc.ok || (tc.ok && got.Kind != tc.kind) {
+			t.Fatalf("ParseSlateArgs(%q) = %+v, want ok=%v kind=%q", tc.in, got, tc.ok, tc.kind)
+		}
+	}
+
+	// Verify /slate completions include additive v0.4.5 subcommands while keeping existing surfaces set intact.
+	if comps := SlateArgumentCompletions("style "); len(comps) != 2 {
+		t.Fatalf("expected 2 style completions, got %v", comps)
+	}
+	if comps := SlateArgumentCompletions("token-details "); len(comps) != 2 {
+		t.Fatalf("expected 2 token-details completions, got %v", comps)
+	}
+	if comps := SlateArgumentCompletions("session-label "); len(comps) != 3 {
+		t.Fatalf("expected 3 session-label completions, got %v", comps)
+	}
+
+	// Verify Extension() wires cleanly with /skills registered.
+	if ext := Extension(); ext == nil {
+		t.Fatal("Extension() returned nil")
 	}
 }
